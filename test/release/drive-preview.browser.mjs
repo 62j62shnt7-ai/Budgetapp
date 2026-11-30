@@ -29,11 +29,12 @@ try{
    const errors=[];
    p.on('pageerror',e=>errors.push(e.message));
    const dialog=p.getByRole('dialog',{name:'Google Drive Cloud Sync'});
-   async function assertNoBackdrop(){
-    await dialog.waitFor({state:'detached'});
+   async function assertNoBackdrop(dismiss){
+    await p.locator('.gist-sync-dialog').waitFor({state:'detached',timeout:4000});
     assert.equal(await p.locator('dialog[open]').count(),0);
     assert.equal(await p.evaluate(()=>getComputedStyle(document.body,'::after').content),'none');
-    assert.equal(await drive.isEnabled(),true);
+    assert.equal(new URL(p.url()).hash,'#/tools',dismiss+' should not navigate');
+    assert.equal(await drive.isEnabled({timeout:4000}),true,dismiss+' should leave the page interactive');
    }
    for(const dismiss of ['outside','escape','close']){
     await drive.click();
@@ -49,7 +50,7 @@ try{
      else await p.mouse.click(width/2,8);
     }else if(dismiss==='escape')await p.keyboard.press('Escape');
     else await dialog.getByRole('button',{name:'Close',exact:true}).click();
-    await assertNoBackdrop();
+    await assertNoBackdrop(dismiss);
    }
    assert.deepEqual(errors,[]);
   }
