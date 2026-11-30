@@ -2,19 +2,8 @@ import React from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore, type ViewTab } from '../../store/useBudgetStore';
 import { getSyncStatusPresentation } from '../../utils/syncPresentation';
-import {
-  LayoutDashboard,
-  AlertTriangle,
-  TrendingUp,
-  History,
-  Landmark,
-  Coins,
-  Briefcase,
-  ArrowLeftRight,
-  ChevronLeft,
-  ChevronRight,
-  Cloud,
-} from 'lucide-react';
+import { BarChart3, ChevronLeft, ChevronRight, Cloud } from 'lucide-react';
+import { viewGroups, workspaceViews } from './workspaceViews';
 
 interface SidebarProps {
   onOpenDriveSync?: () => void;
@@ -57,17 +46,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenDriveSync }) => {
     hasUnsyncedChanges,
   });
 
-  const tabs: Array<{ id: ViewTab; label: string; icon: React.ReactNode }> = [
-    { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={18} /> },
-    { id: 'deficits', label: 'Deficits', icon: <AlertTriangle size={18} /> },
-    { id: 'cashflow', label: 'Cash Flow', icon: <TrendingUp size={18} /> },
-    { id: 'history', label: 'History', icon: <History size={18} /> },
-    { id: 'accounts', label: 'Accounts', icon: <Landmark size={18} /> },
-    { id: 'storage', label: 'Storage', icon: <Coins size={18} /> },
-    { id: 'jobs', label: 'Jobs', icon: <Briefcase size={18} /> },
-    { id: 'rates', label: 'Rates', icon: <ArrowLeftRight size={18} /> },
-  ];
-
   const handleTabClick = (tabId: ViewTab) => {
     setActiveTab(tabId);
     if (typeof window !== 'undefined' && window.innerWidth <= 980) {
@@ -91,10 +69,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenDriveSync }) => {
             className="brand-mark"
             title="Budget Control"
           >
-            BC
+            <BarChart3 size={22} aria-hidden="true" />
           </div>
           <div className="brand-details" style={{ flex: 1, minWidth: 0 }}>
-            <h1>Budget Control</h1>
+            <strong>Budget Control</strong>
+            <small>Personal workspace</small>
           </div>
           <button
             className="sidebar-toggle-btn"
@@ -109,21 +88,23 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenDriveSync }) => {
         </div>
 
         <nav className="nav" aria-label="Main views">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              className={`nav-item ${activeTab === tab.id ? 'active' : ''}`}
-              data-view={tab.id}
-              data-tooltip={tab.label}
-              type="button"
-              title={sidebarCollapsed ? tab.label : undefined}
-              aria-label={tab.label}
-              aria-current={activeTab === tab.id ? 'page' : undefined}
-              onClick={() => handleTabClick(tab.id)}
-            >
-              <span className="nav-icon">{tab.icon}</span>
-              <span className="nav-label">{tab.label}</span>
-            </button>
+          {viewGroups.map(({ label, tabs }) => (
+            <div className="workspace-nav-group" key={label}>
+              <span className="workspace-nav-caption">{label}</span>
+              {tabs.map((tab) => {
+                const { title, icon: Icon } = workspaceViews[tab];
+                return (
+                  <button key={tab} className={`nav-item ${activeTab === tab ? 'active' : ''}`}
+                    data-view={tab} data-tooltip={title} type="button"
+                    title={sidebarCollapsed ? title : undefined} aria-label={title}
+                    aria-current={activeTab === tab ? 'page' : undefined}
+                    onClick={() => handleTabClick(tab)}>
+                    <span className="nav-icon"><Icon size={17} aria-hidden="true" /></span>
+                    <span className="nav-label">{title}</span>
+                  </button>
+                );
+              })}
+            </div>
           ))}
         </nav>
 

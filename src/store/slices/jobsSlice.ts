@@ -8,6 +8,7 @@ import {
   scheduleAutoDriveSync,
 } from './common';
 import { calculateJobFinancials } from '../../engine/jobs';
+import { resolveProjectPaymentDestination } from '../../engine/projectPaymentDestination';
 import { normalizeCurrencyCode, getCurrencyRateOr } from '../../engine/currency';
 import { DateUtils } from '../../engine/dateUtils';
 
@@ -126,15 +127,19 @@ export const createJobsSlice: SliceCreator<JobsSlice> = (set, get) => ({
       }
 
       if (options?.revertStorage && payment) {
-        const rawAcc = (payment.settlementAccount || payment.account || '').replace('account:', '').trim();
-        revertStorageOrAccountBalance(get, {
-          assetId: options.storageAssetId,
-          account: rawAcc,
-          currency: payment.currency || targetJob.currency || 'USD',
-          amount: Number(payment.amount) || 0,
-          isEgpAmount: false,
-          fxRate: payment.egpAmount && payment.amount ? payment.egpAmount / payment.amount : undefined,
-        });
+        const currency = normalizeCurrencyCode(payment.currency || targetJob.currency) || 'USD';
+        const current = get();
+        const destination = resolveProjectPaymentDestination(
+          payment.settlementAccount || payment.account, currency, current.accounts, current.storageAssets
+        );
+        const nativeAmount = Number(payment.amount) || 0;
+        if (destination.kind === 'asset') {
+          revertStorageOrAccountBalance(get, { assetId: destination.id, currency, amount: nativeAmount });
+        } else if (destination.kind === 'bank' && nativeAmount > 0) {
+          const egp = currency === 'EGP' ? nativeAmount :
+            (payment.egpAmount || nativeAmount * getCurrencyRateOr(current.rates, currency, 1));
+          current.updateAccountBalance(destination.key, current.accounts[destination.key].balance - egp);
+        }
       }
     });
   },

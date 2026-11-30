@@ -1,5 +1,7 @@
 # InstaPay Fee Support Implementation Plan
 
+> Historical design or implementation record. For the shipped Daily workspace and current checks, see the [release checklist](../../calendar-migration-checklist.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add an optional InstaPay checkbox to Budgetapp’s shared Deduct & Save modal, recording each transfer’s fee separately while deducting the exact combined amount from the selected bank account.

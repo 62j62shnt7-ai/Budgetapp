@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useId, useLayoutEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 
 export interface ModalProps {
@@ -24,37 +24,27 @@ export const Modal: React.FC<ModalProps> = ({
   id,
   showCloseButton = true,
 }) => {
+  const headingId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const previousActiveElement = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    if (isOpen) {
-      previousActiveElement.current = document.activeElement as HTMLElement | null;
-      if (!dialog.open) {
-        try {
-          dialog.showModal();
-        } catch {
-          dialog.setAttribute('open', '');
-        }
-      }
-    } else {
-      if (dialog.open) {
-        dialog.close();
-      }
-      if (previousActiveElement.current && typeof previousActiveElement.current.focus === 'function') {
-        previousActiveElement.current.focus();
-      }
+    if (!dialog || !isOpen) return;
+    const previous = document.activeElement;
+    try {
+      dialog.showModal();
+    } catch {
+      dialog.setAttribute('open', '');
     }
+    return () => {
+      // Close the native top layer before React detaches the element, clearing
+      // page inertness as well as the visual backdrop on every close path.
+      if (dialog.open) dialog.close();
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
+    };
   }, [isOpen]);
 
-  useEffect(() => () => {
-    previousActiveElement.current?.focus();
-  }, []);
-
-  // Light-dismiss backdrop click fallback for browsers without closedby support
+  // Let React handle outside clicks once. Native light-dismiss can close on
+  // pointer-up before the click reaches this dialog, retargeting it to the page.
   const handleBackdropClick = (e: React.MouseEvent<HTMLDialogElement>) => {
     const dialog = dialogRef.current;
     if (!dialog || e.target !== dialog) return;
@@ -67,6 +57,8 @@ export const Modal: React.FC<ModalProps> = ({
       e.clientX <= rect.left + rect.width;
 
     if (!isInsideContent) {
+      e.preventDefault();
+      e.stopPropagation();
       onClose();
     }
   };
@@ -77,9 +69,10 @@ export const Modal: React.FC<ModalProps> = ({
     <dialog
       ref={dialogRef}
       id={id}
+      aria-labelledby={title ? headingId : undefined}
       className={`native-dialog modern-top-layer-dialog ${className}`}
       style={{ maxWidth }}
-      {...{ closedby: 'any' }}
+      {...{ closedby: 'closerequest' }}
       onKeyDown={(event) => {
         if (event.key !== 'Tab') return;
         const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex="0"]'))
@@ -99,7 +92,7 @@ export const Modal: React.FC<ModalProps> = ({
       <div className="dialog-shell">
         {(title || showCloseButton) && (
           <div className="dialog-heading">
-            {typeof title === 'string' ? <h3 style={{ margin: 0 }}>{title}</h3> : title}
+            {title && (typeof title === 'string' ? <h3 id={headingId} style={{ margin: 0 }}>{title}</h3> : <div id={headingId}>{title}</div>)}
             {showCloseButton && (
               <button
                 className="icon-button close-dialog-btn"

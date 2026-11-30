@@ -125,6 +125,46 @@ function readSchemaVersion(payload: Record<string, unknown>, data: Record<string
   return undefined;
 }
 
+export function validateImportedLedger(current: unknown[], archived: unknown[] = []): void {
+  const ids = new Set<string>();
+  const validateDate = (value: unknown) => {
+    if (typeof value !== 'string') return false;
+    const date = value.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    const parsed = new Date(date + 'T00:00:00Z');
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+  };
+  for (const [label, rows] of [['entry', current], ['archived entry', archived]] as const) {
+    rows.forEach((value, index) => {
+      const row = value as Record<string, unknown> | null;
+      const where = `${label} ${index + 1}`;
+      if (!row || typeof row !== 'object' || Array.isArray(row)) throw new Error(`Invalid ${where}.`);
+      if (typeof row.id === 'string' && row.id) {
+        if (ids.has(row.id)) throw new Error(`Duplicate identifier at ${where}.`);
+        ids.add(row.id);
+      }
+      for (const key of ['amount', 'actualAmount', 'originalAmount', 'fxRateAtEntry']) {
+        const value = row[key];
+        if (value !== undefined && value !== null && value !== '' && parseMoneyValue(value) === undefined) {
+          throw new Error(`Invalid ${key} at ${where}.`);
+        }
+      }
+      for (const key of ['date', 'actualDate']) {
+        if (row[key] !== undefined && row[key] !== null && row[key] !== '' && !validateDate(row[key])) {
+          throw new Error(`Invalid ${key} at ${where}.`);
+        }
+      }
+      if (Array.isArray(row.draws)) row.draws.forEach((draw: unknown, drawIndex: number) => {
+        const d = draw as Record<string, unknown> | null;
+        if (!d || typeof d !== 'object' || parseMoneyValue(d.amount) === undefined ||
+          (d.date && !validateDate(d.date))) {
+          throw new Error(`Invalid draw ${drawIndex + 1} at ${where}.`);
+        }
+      });
+    });
+  }
+}
+
 export function migrateBackupPayload(raw: unknown): MigratedBudgetDataset {
   if (!raw || typeof raw !== 'object') {
     throw new Error('Invalid payload: expected an object or array');
@@ -132,16 +172,17 @@ export function migrateBackupPayload(raw: unknown): MigratedBudgetDataset {
 
   // Handle raw entry array backup
   if (Array.isArray(raw)) {
+    validateImportedLedger(raw);
     const entries: CashEntry[] = raw.map((e, idx) => ({
       ...e,
       id: e.id || `entry-import-${Date.now()}-${idx}`,
       date: typeof e.date === 'string' && e.date.length >= 10 ? e.date.slice(0, 10) : DateUtils.todayString(),
-      amount: Number(e.amount) || 0,
+      amount: parseMoneyValue(e.amount) ?? 0,
       type: e.type === 'income' ? 'income' : 'expense',
       category: e.category || 'General',
       account: e.account === 'cash' ? 'cib' : (e.account || 'cib'),
       tag: e.tag || inferTag(e) || '',
-      actualAmount: e.actualAmount !== undefined && e.actualAmount !== '' ? Number(e.actualAmount) : undefined,
+      actualAmount: parseMoneyValue(e.actualAmount),
       draws: normalizeImportedDraws(e.draws),
     }));
 
@@ -201,16 +242,24 @@ export function migrateBackupPayload(raw: unknown): MigratedBudgetDataset {
 
   // 1. Cash Entries
   const rawEntries = data.cashEntries || data.entries || data.items || parsed.cashEntries || parsed.entries || [];
+  const rawArchived = data.archivedEntries || parsed.archivedEntries || [];
+  validateImportedLedger(rawEntries as unknown[], rawArchived as unknown[]);
   const entries: CashEntry[] = (Array.isArray(rawEntries) ? rawEntries : []).map((rawItem: unknown, idx: number) => {
     const e = (rawItem && typeof rawItem === 'object' ? rawItem : {}) as Record<string, unknown>;
     const currency = normalizeCurrencyCode(typeof e.currency === 'string' ? e.currency : undefined) || 'EGP';
     const rawAmount = parseMoneyValue(e.amount) ?? 0;
     const origAmount = parseMoneyValue(e.originalAmount);
     const fxRateAtEntry = parseMoneyValue(e.fxRateAtEntry);
-    const amount =
-      currency !== 'EGP' && origAmount !== undefined
-        ? getEffectiveEgpAmount({ amount: rawAmount, originalAmount: origAmount, currency, fxRateAtEntry })
-        : rawAmount;
+    // A saved EGP value is the posted amount; never reconstruct it using a
+    // generic current rate. Legacy records with only native amount need a saved rate.
+    if (currency !== 'EGP' && origAmount !== undefined &&
+      parseMoneyValue(e.amount) === undefined && !(fxRateAtEntry && fxRateAtEntry > 0)) {
+      throw new Error('A foreign-currency entry is missing both its EGP amount and historical FX rate.');
+    }
+    const amount = parseMoneyValue(e.amount) ??
+      (currency !== 'EGP' && origAmount !== undefined && fxRateAtEntry && fxRateAtEntry > 0
+        ? getEffectiveEgpAmount({ originalAmount: origAmount, currency, fxRateAtEntry })
+        : rawAmount);
     return {
       ...(e as unknown as Partial<CashEntry>),
       id: typeof e.id === 'string' && e.id ? e.id : `entry-${Date.now()}-${idx}`,
@@ -231,17 +280,22 @@ export function migrateBackupPayload(raw: unknown): MigratedBudgetDataset {
   });
 
   // 2. Archived Entries
-  const rawArchived = data.archivedEntries || parsed.archivedEntries || [];
   const archivedEntries: CashEntry[] = (Array.isArray(rawArchived) ? rawArchived : []).map((rawItem: unknown, idx: number) => {
     const e = (rawItem && typeof rawItem === 'object' ? rawItem : {}) as Record<string, unknown>;
     const currency = normalizeCurrencyCode(typeof e.currency === 'string' ? e.currency : undefined) || 'EGP';
     const rawAmount = parseMoneyValue(e.amount) ?? 0;
     const origAmount = parseMoneyValue(e.originalAmount);
     const fxRateAtEntry = parseMoneyValue(e.fxRateAtEntry);
-    const amount =
-      currency !== 'EGP' && origAmount !== undefined
-        ? getEffectiveEgpAmount({ amount: rawAmount, originalAmount: origAmount, currency, fxRateAtEntry })
-        : rawAmount;
+    // A saved EGP value is the posted amount; never reconstruct it using a
+    // generic current rate. Legacy records with only native amount need a saved rate.
+    if (currency !== 'EGP' && origAmount !== undefined &&
+      parseMoneyValue(e.amount) === undefined && !(fxRateAtEntry && fxRateAtEntry > 0)) {
+      throw new Error('A foreign-currency entry is missing both its EGP amount and historical FX rate.');
+    }
+    const amount = parseMoneyValue(e.amount) ??
+      (currency !== 'EGP' && origAmount !== undefined && fxRateAtEntry && fxRateAtEntry > 0
+        ? getEffectiveEgpAmount({ originalAmount: origAmount, currency, fxRateAtEntry })
+        : rawAmount);
     return {
       ...(e as unknown as Partial<CashEntry>),
       id: typeof e.id === 'string' && e.id ? e.id : `archived-${Date.now()}-${idx}`,
@@ -274,6 +328,20 @@ export function migrateBackupPayload(raw: unknown): MigratedBudgetDataset {
           name: typeof accRecord.name === 'string' ? accRecord.name : k.toUpperCase(),
           balance: parseMoneyValue(accRecord.balance) ?? 0,
           maturityDay: parseCount(accRecord.maturityDay) || (k.toLowerCase().includes('hsbc') ? 30 : 15),
+          ...(Array.isArray(accRecord.transfers) ? {
+            transfers: accRecord.transfers.map(value => {
+              const transfer = value as NonNullable<AccountBalance['transfers']>[number] | null;
+              if (!transfer || typeof transfer.id !== 'string' || transfer.from !== k ||
+                typeof transfer.to !== 'string' || transfer.to === k ||
+                typeof transfer.amount !== 'number' || !Number.isFinite(transfer.amount) || transfer.amount <= 0 ||
+                typeof transfer.recordedAt !== 'string' || !Number.isFinite(Date.parse(transfer.recordedAt))) {
+                throw new Error('Invalid account transfer record. Nothing was imported.');
+              }
+              return { id: transfer.id, from: transfer.from, to: transfer.to, amount: transfer.amount,
+                recordedAt: transfer.recordedAt, ...(typeof transfer.reversalOf === 'string' ? { reversalOf: transfer.reversalOf } : {}),
+                ...(typeof transfer.note === 'string' ? { note: transfer.note } : {}) };
+            }),
+          } : {}),
         };
       } else if (typeof v === 'number') {
         accMap[k] = {

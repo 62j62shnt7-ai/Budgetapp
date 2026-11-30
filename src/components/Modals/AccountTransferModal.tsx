@@ -1,8 +1,10 @@
+import { Modal } from '../Common/Modal';
 import React, { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore } from '../../store/useBudgetStore';
 import { formatMoney } from '../../engine/dateUtils';
-import { ArrowRightLeft, AlertCircle, X } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
+import { confirmStorageWrites } from '../../utils/storageAdapter';
 import { requestAppConfirm, showAppNotice } from '../Common/UndoToast';
 
 export interface AccountTransferModalProps {
@@ -34,6 +36,7 @@ export const AccountTransferModal: React.FC<AccountTransferModalProps> = ({
   const [fromAccount, setFromAccount] = useState<string>('');
   const [toAccount, setToAccount] = useState<string>('');
   const [amount, setAmount] = useState<string>('');
+  const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [prevModalKey, setPrevModalKey] = useState<string>('');
@@ -59,7 +62,7 @@ export const AccountTransferModal: React.FC<AccountTransferModalProps> = ({
 
       setFromAccount(resolvedFrom);
       setToAccount(resolvedTo);
-      setAmount(initialAmount && initialAmount > 0 ? String(Math.round(initialAmount)) : '');
+      setAmount(initialAmount && initialAmount > 0 ? String(Math.round(initialAmount * 100) / 100) : '');
       setErrorMsg(null);
     }
   }
@@ -87,10 +90,11 @@ export const AccountTransferModal: React.FC<AccountTransferModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setErrorMsg(null);
-    const numAmt = Math.round(Number(amount));
+    const numAmt = Math.round(Number(amount) * 100) / 100;
 
-    if (!numAmt || numAmt <= 0) {
+    if (!Number.isFinite(numAmt) || numAmt <= 0) {
       setErrorMsg('Please enter a valid transfer amount.');
       return;
     }
@@ -119,32 +123,26 @@ export const AccountTransferModal: React.FC<AccountTransferModalProps> = ({
       : `Transfer ${formatMoney(numAmt)} from ${fromAccObj.name} to ${toAccObj.name}`;
 
     const success = transferAccountFunds(fromAccount, toAccount, numAmt, note);
-    if (success) {
+    if (!success) {
+      setErrorMsg('Transfer failed. Please check inputs and try again.');
+      return;
+    }
+    setSaving(true);
+    setAmount('');
+    try {
+      await confirmStorageWrites();
       showAppNotice(`Transferred ${formatMoney(numAmt)}: ${fromAccObj.name} → ${toAccObj.name}`, 'success');
       onClose();
-    } else {
-      setErrorMsg('Transfer failed. Please check inputs and try again.');
+    } catch {
+      showAppNotice('The transfer has not been saved. Use Retry saving rather than submitting it again.', 'danger');
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
-    <dialog
-      open
-      className="native-dialog"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      style={{ display: 'block', zIndex: 1100, maxWidth: '500px', width: 'min(500px, 94vw)' }}
-    >
+    <Modal isOpen={isOpen} onClose={onClose} title="Transfer Funds Between Accounts">
       <form onSubmit={handleSubmit} className="entry-form" style={{ maxWidth: '100%' }}>
-        <div className="dialog-heading">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <ArrowRightLeft size={18} color="var(--primary, #3b82f6)" />
-            <h3 style={{ margin: 0 }}>Transfer Funds Between Accounts</h3>
-          </div>
-          <button className="icon-button" type="button" aria-label="Close" onClick={onClose}>
-            <X size={16} />
-          </button>
-        </div>
-
         {reason && (
           <div
             style={{
@@ -229,9 +227,9 @@ export const AccountTransferModal: React.FC<AccountTransferModalProps> = ({
                 type="button"
                 className="ghost-button"
                 style={{ fontSize: '11px', padding: '2px 6px', height: 'auto' }}
-                onClick={() => setAmount(String(Math.round(initialAmount)))}
+                onClick={() => setAmount(String(Math.round(initialAmount * 100) / 100))}
               >
-                Set Shortfall ({formatMoney(Math.round(initialAmount))})
+                Set Shortfall ({formatMoney(Math.round(initialAmount * 100) / 100)})
               </button>
             )}
           </div>
@@ -239,8 +237,8 @@ export const AccountTransferModal: React.FC<AccountTransferModalProps> = ({
             type="number"
             className="form-input"
             placeholder="0"
-            min="1"
-            step="1"
+            min="0.01"
+            step="0.01"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             required
@@ -284,11 +282,11 @@ export const AccountTransferModal: React.FC<AccountTransferModalProps> = ({
           <button type="button" className="ghost-button" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="primary-button">
-            Transfer Funds
+          <button type="submit" className="primary-button" disabled={saving}>
+            {saving ? 'Saving…' : 'Transfer Funds'}
           </button>
         </div>
       </form>
-    </dialog>
+    </Modal>
   );
 };

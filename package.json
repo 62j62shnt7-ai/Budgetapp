@@ -5,15 +5,16 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "test": "tsx test/verifyMath.mjs && tsx test/testTooltipPosition.mjs && tsx test/testMigrationSafety.mjs && tsx test/testUserJson.mjs && tsx test/testAffectedModalOnly.mjs && tsx test/testUndoRedo.mjs && tsx test/testLoanScaling.mjs && tsx test/testStorageAdapter.mjs && tsx test/testSyncEngine.mjs && tsx test/testInstaPayFees.mjs && tsx test/testHomeAllocations.mjs",
-    "test:ui": "node test/ui-audit.mjs",
+    "test": "node --import tsx test/verifyMath.mjs && node --import tsx test/testTooltipPosition.mjs && node --import tsx test/testMigrationSafety.mjs && node --import tsx test/testBackupRoundTrip.mjs && node --import tsx test/testAffectedModalOnly.mjs && node --import tsx test/testUndoRedo.mjs && node --import tsx test/testLoanScaling.mjs && node --import tsx test/testStorageAdapter.mjs && node --import tsx test/testSyncEngine.mjs && node --import tsx test/testInstaPayFees.mjs && node --import tsx test/testHomeAllocations.mjs && node --import tsx test/testFunctionalStabilization.mjs && node --import tsx test/testReleaseSafety.mjs",
+    "test:ui": "node test/release/mobile-pages.browser.mjs && node test/release/account-filter-case.browser.mjs",
     "test:forecast-tooltip": "node test/testForecastTooltip.mjs",
     "test:instapay-ui": "node test/testInstaPayFeesModal.mjs",
     "typecheck": "tsc -b",
     "score": "tsx test/healthReport.mjs",
     "build": "npm run test && npm run typecheck && vite build",
     "lint": "oxlint src test",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:stabilization-ui": "node test/testStabilizationBrowser.mjs"
   },
   "dependencies": {
     "idb-keyval": "^6.3.0",

@@ -1,5 +1,7 @@
 # Budget UI Migration Phase 4 Implementation Plan
 
+> Historical design or implementation record. For the shipped Daily workspace and current checks, see the [release checklist](../../calendar-migration-checklist.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Carry the demo's visual system into shared dialogs, mobile action sheets, and common empty/error/notice states.

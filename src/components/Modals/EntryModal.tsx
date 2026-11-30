@@ -5,8 +5,11 @@ import { calculateCreditSettlementDate, getCreditCycleHint, isCreditCardExpense,
 import { normalizeCurrencyCode, getCurrencyRateOr, formatNativeCurrency, getAccountNativeCurrency, convertAmountBetweenCurrencies } from '../../engine/currency';
 import { DateUtils, formatMoney } from '../../engine/dateUtils';
 import { getEntryActualAmount, getEntryActualDate, isLoanInflow, findLinkedLoanRepayment, calculateLoanRepaymentScale } from '../../engine/forecast';
+import { resolveProjectPaymentDestination } from '../../engine/projectPaymentDestination';
+import { showAppNotice } from '../Common/UndoToast';
 import { buildInstaPayRefunds } from '../../engine/instapayFees';
 import { buildHomeAllocations, getHomePlanAmount, isHomeExpense, splitHomePayment, summarizeHomeAllocations } from '../../engine/homeAllocations';
+import { flushStorageWrites, retryFailedStorageWrites } from '../../utils/storageAdapter';
 import type { CashEntry, EntryDraw, InstaPayRefund, PlannedSplit } from '../../types';
 import { AffectedRecordsModal, type AffectedPartyOption } from './AffectedRecordsModal';
 import {
@@ -24,26 +27,56 @@ function generateSeriesId(): string {
   return `series-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+export interface PendingFullPayment {
+  priorPaid: number;
+  isCurrent: () => boolean;
+  record: (paymentDate?: string) => void;
+}
+
 interface EntryModalProps {
   isOpen: boolean;
+  inline?: boolean;
   initialType?: 'expense' | 'income';
+  defaultExpenseAccount?: string;
   entryToEdit?: CashEntry | null;
+  presetActual?: number;
   allowHomePayment?: boolean;
   allowFundingCorrection?: boolean;
   onClose: () => void;
-  onDeductPrompt?: (entry: CashEntry, actualAmount: number, refunds?: InstaPayRefund[]) => void;
+  onDeductPrompt?: (entry: CashEntry, actualAmount: number, refunds?: InstaPayRefund[], pending?: PendingFullPayment) => void;
 }
 
 export const EntryModal: React.FC<EntryModalProps> = ({
   isOpen,
+  inline = false,
   initialType = 'expense',
+  defaultExpenseAccount,
   entryToEdit,
+  presetActual,
   allowHomePayment = false,
   allowFundingCorrection = false,
   onClose,
   onDeductPrompt,
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const inlineRef = useRef<HTMLElement>(null);
+  const savingEdit = useRef(false);
+  const [editSave, setEditSave] = useState<'idle' | 'saving' | 'retry'>('idle');
+  const closeEditor = () => { if (!savingEdit.current && editSave === 'idle') onClose(); };
+  const persistEdit = async (retry = false) => {
+    if (savingEdit.current) return;
+    savingEdit.current = true;
+    setEditSave('saving');
+    try {
+      await (retry ? retryFailedStorageWrites() : flushStorageWrites());
+      setEditSave('idle');
+      onClose();
+    } catch {
+      setEditSave('retry');
+    } finally {
+      savingEdit.current = false;
+    }
+  };
   const {
     entries,
     archivedEntries,
@@ -117,8 +150,15 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   const [seriesEditMode, setSeriesEditMode] = useState<'single' | 'future'>('single');
 
   useEffect(() => {
+    if (!isOpen) return;
+    if (inline) {
+      const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const input=inlineRef.current?.querySelector<HTMLInputElement>('input[name=amount]');
+      input?.focus();
+      return () => previous?.focus();
+    }
     const dialog = dialogRef.current;
-    if (!dialog || !isOpen) return;
+    if (!dialog) return;
 
     const previousActiveElement = document.activeElement instanceof HTMLElement
       ? document.activeElement
@@ -132,7 +172,9 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         window.matchMedia('(pointer: coarse)').matches ||
         window.matchMedia('(hover: none)').matches);
 
-    if (isMobile) {
+    if (!entryToEdit && initialType === 'expense') {
+      dialog.querySelector<HTMLInputElement>('input[name=amount]')?.focus({ preventScroll: true });
+    } else if (isMobile) {
       dialog.querySelector<HTMLElement>('button.close-dialog-btn')?.focus({ preventScroll: true });
     } else {
       dialog.querySelector<HTMLElement>('select, input:not([type="hidden"]), textarea')?.focus({ preventScroll: true });
@@ -143,7 +185,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       if (dialog.open) dialog.close();
       previousActiveElement?.focus();
     };
-  }, [isOpen]);
+  }, [isOpen, entryToEdit, initialType, inline]);
 
   const handleDialogKeyDown = (event: React.KeyboardEvent<HTMLDialogElement>) => {
     if (event.key !== 'Tab') return;
@@ -210,7 +252,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       const nativeActual = isForeign && existingActual > 0
         ? (activeEntry.fxRateAtEntry ? Math.round((existingActual / activeEntry.fxRateAtEntry) * 100) / 100 : existingActual)
         : existingActual;
-      setActualAmount(nativeActual > 0 ? String(nativeActual) : '');
+      setActualAmount(presetActual!==undefined&&!isForeign?String(Math.max(nativeActual,presetActual)):nativeActual > 0 ? String(nativeActual) : '');
 
       const hasSplits = Boolean((activeEntry.splitCount && activeEntry.splitCount > 1) || (activeEntry.plannedSplits && activeEntry.plannedSplits.length > 1));
       setIsSplitEnabled(hasSplits);
@@ -236,7 +278,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       setDate(DateUtils.todayString());
       setCategory('');
       setTag('');
-      setAccount('hsbc');
+      setAccount(initialType === 'expense' && defaultExpenseAccount && accounts[defaultExpenseAccount] ? defaultExpenseAccount : 'hsbc');
       setCurrency('EGP');
       setAmount('');
       setActualAmount('');
@@ -535,7 +577,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!numericAmount || numericAmount <= 0 || !validateHomePayment()) return;
+    if (savingEdit.current || editSave !== 'idle' || !numericAmount || numericAmount <= 0 || !validateHomePayment()) return;
 
     const shouldPromptDeduct = Boolean(onDeductPrompt) && !isCardExpense;
 
@@ -582,7 +624,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
 
     if (entryToEdit) {
       const newActual = resolvedActual ?? 0;
-      runTransaction(`Update ${entryToEdit.type === 'income' ? 'Income' : 'Expense'}: ${normalizedCategory}`, () => {
+      const writeEntry = (paymentDate?: string) => {
         if (entryToEdit.id.startsWith('credit-settlement-')) {
           updateCreditSettlementOverride(entryToEdit.id, {
             amount: egpEquivalent,
@@ -612,7 +654,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         if (useHomePayment) {
           saveHomePayment(entryToEdit.id);
         } else if (newActual > 0 && (newActual !== previousActual || entryToEdit.id.startsWith('credit-settlement-'))) {
-          recordActual(entryToEdit.id, newActual, resolvedActualDate || date, {
+          recordActual(entryToEdit.id, newActual, paymentDate || resolvedActualDate || date, {
             tag: baseEntry.tag,
             account: baseEntry.account,
             note: baseEntry.note,
@@ -620,13 +662,36 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         } else if (newActual === 0 && previousActual > 0) {
           clearActual(entryToEdit.id);
         }
-      });
+      };
+      if (!useHomePayment && shouldPromptDeduct && onDeductPrompt && (type === 'expense'||presetActual!==undefined) &&
+          currency === 'EGP' && newActual > previousActual && newActual >= egpEquivalent) {
+        const currentSignature = () => {
+          const s = useBudgetStore.getState();
+          return JSON.stringify([
+            s.entries.find(e => e.id === entryToEdit.id), s.archivedEntries.find(e => e.id === entryToEdit.id),
+            s.entryActuals[entryToEdit.id], s.entryActualDates[entryToEdit.id],
+            s.creditSettlementOverrides[entryToEdit.id], s.deletedForecasts.includes(entryToEdit.id),
+            ...(seriesEditMode === 'future' && entryToEdit.seriesId
+              ? [s.entries.filter(e => e.seriesId === entryToEdit.seriesId)] : []),
+          ]);
+        };
+        const baseline = currentSignature();
+        onDeductPrompt({ ...baseEntry, id: entryToEdit.id, actualDate: DateUtils.todayString(), isClosed: true }, newActual - previousActual, undefined, {
+          priorPaid: previousActual, isCurrent: () => baseline === currentSignature(), record: writeEntry,
+        });
+        onClose();
+        return;
+      }
+      runTransaction(`Update ${entryToEdit.type === 'income' ? 'Income' : 'Expense'}: ${normalizedCategory}`, writeEntry);
       if (!useHomePayment && shouldPromptDeduct && newActual !== previousActual && onDeductPrompt) {
         const originalDraws = entryToEdit.draws || [];
         const refunds = newActual < previousActual && originalDraws.some((draw) => draw.paymentMethod === 'instapay')
           ? buildInstaPayRefunds(originalDraws, previousActual - newActual, entryToEdit.account || chosenAccount)
           : undefined;
         onDeductPrompt({ ...baseEntry, id: entryToEdit.id, draws: originalDraws }, newActual - previousActual, refunds);
+      } else {
+        void persistEdit();
+        return;
       }
     } else {
       const newActual = resolvedActual ?? 0;
@@ -713,52 +778,16 @@ export const EntryModal: React.FC<EntryModalProps> = ({
 
   if (!isOpen) return null;
 
-  return (
-    <dialog
-      ref={dialogRef}
-      className="native-dialog entry-dialog"
-      aria-labelledby="entryDialogTitle"
-      onKeyDown={handleDialogKeyDown}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-    >
+  const editor = (<>
       <form onSubmit={handleSubmit} className="entry-form entry-form-modern" id="entryForm">
         <div className="dialog-heading">
-          <h3 id="entryDialogTitle">{entryToEdit ? 'Edit budget entry' : `Add ${type === 'income' ? 'Income' : 'Expense'}`}</h3>
-          <button className="icon-button close-dialog-btn" type="button" aria-label="Close dialog" onClick={onClose}>
+          <div className="cal-editor-title"><p className="cal-kicker">{entryToEdit ? 'JOURNAL / EDIT' : 'JOURNAL / NEW ENTRY'}</p><h3 id="entryDialogTitle">{entryToEdit ? 'Edit budget entry' : `Add ${type === 'income' ? 'Income' : 'Expense'}`}</h3></div>
+          <button className="icon-button close-dialog-btn" type="button" aria-label="Close dialog" onClick={closeEditor}>
             <X size={16} />
           </button>
         </div>
 
-        {type === 'expense' && (
-          <label className="entry-payment-mode">
-            Payment / Credit Mode
-            <select value={creditType} onChange={(e) => handleCreditTypeChange(e.target.value)}>
-              <option value="">Direct (Bank account)</option>
-              <option value="hsbc_card">Card Spend: Charged to HSBC Card (Settles next cycle)</option>
-              <option value="cib_card">Card Spend: Charged to CIB Card (Settles next cycle)</option>
-              <option value="hsbc">Card Bill Settlement: Pay HSBC Card (Deducts from account)</option>
-              <option value="cib">Card Bill Settlement: Pay CIB Card (Deducts from account)</option>
-            </select>
-          </label>
-        )}
-
-        <div className="entry-money-fields" style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '10px' }}>
-          <label>
-            Currency
-            <select value={currency} onChange={(e) => handleCurrencyChange(e.target.value)}>
-              <option value="EGP">EGP (Local)</option>
-              <option value="USD">USD ($)</option>
-              <option value="EUR">EUR (€)</option>
-              <option value="SAR">SAR (﷼)</option>
-              <option value="AED">AED (د.إ)</option>
-              <option value="GBP">GBP (£)</option>
-            </select>
-          </label>
-
+        <div className="entry-money-fields cal-money-fields">
           <label className="entry-amount-field">
             {isCardExpense ? `Swiped Amount (${currency})` : `Amount (${currency})`}
             <input
@@ -773,7 +802,32 @@ export const EntryModal: React.FC<EntryModalProps> = ({
               onChange={(e) => setAmount(e.target.value)}
             />
           </label>
+          <label>
+            Currency
+            <select value={currency} onChange={(e) => handleCurrencyChange(e.target.value)}>
+              <option value="EGP">EGP (Local)</option>
+              <option value="USD">USD ($)</option>
+              <option value="EUR">EUR (€)</option>
+              <option value="SAR">SAR (﷼)</option>
+              <option value="AED">AED (د.إ)</option>
+              <option value="GBP">GBP (£)</option>
+            </select>
+          </label>
+
         </div>
+
+        {type === 'expense' && (
+          <label className="entry-payment-mode">
+            Payment / Credit Mode
+            <select value={creditType} onChange={(e) => handleCreditTypeChange(e.target.value)}>
+              <option value="">Direct (Bank account)</option>
+              <option value="hsbc_card">Card Spend: Charged to HSBC Card (Settles next cycle)</option>
+              <option value="cib_card">Card Spend: Charged to CIB Card (Settles next cycle)</option>
+              <option value="hsbc">Card Bill Settlement: Pay HSBC Card (Deducts from account)</option>
+              <option value="cib">Card Bill Settlement: Pay CIB Card (Deducts from account)</option>
+            </select>
+          </label>
+        )}
 
         {numericAmount > 0 && (
           currency !== accountNativeCurrency ? (
@@ -1492,7 +1546,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         )}
 
         <div className="dialog-actions" style={{ marginTop: '18px', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-          {entryToEdit && !activeEntry?.isClosed && (
+          {entryToEdit && editSave === 'idle' && !activeEntry?.isClosed && (
             <button
               type="button"
               className="ghost-button finish-loan-btn"
@@ -1563,12 +1617,13 @@ export const EntryModal: React.FC<EntryModalProps> = ({
               <Check size={14} /> Finish &amp; Fulfill
             </button>
           )}
-          <button className="ghost-button" type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="primary-button" type="submit">
-            {entryToEdit ? 'Update entry' : 'Save entry'}
-          </button>
+          {editSave === 'retry' ? <>
+            <span role="alert">Changes are on screen but not saved to this device.</span>
+            <button className="primary-button" type="button" onClick={() => void persistEdit(true)}>Retry saving</button>
+          </> : editSave === 'saving' ? <span role="status">Saving changes…</span> : <>
+            <button className="ghost-button" type="button" onClick={closeEditor}>Cancel</button>
+            <button className="primary-button" type="submit">{entryToEdit ? 'Update entry' : 'Save entry'}</button>
+          </>}
         </div>
       </form>
 
@@ -1580,6 +1635,13 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         const entryIsForeign = (activeEntry.currency || 'EGP').toUpperCase() !== 'EGP';
         const drawRate = activeEntry.fxRateAtEntry || getCurrencyRateOr(rates, activeEntry.currency || 'USD', 48.5);
         const nativeDrawQty = entryIsForeign ? Math.round((deleteDrawTarget.draw.amount / drawRate) * 100) / 100 : deleteDrawTarget.draw.amount;
+        const draw=deleteDrawTarget.draw;
+        const destination=entryIsForeign&&!isCreditCardExpense(activeEntry)?resolveProjectPaymentDestination(
+          draw.storageAssetId?'storage:existing-'+draw.storageAssetId:draw.account||
+          (activeEntry.storageAssetId?'storage:existing-'+activeEntry.storageAssetId:activeEntry.account),
+          activeEntry.currency??'EGP',accounts,storageAssets):undefined;
+        const unsafeForeign=destination?.kind==='unresolved'||(destination?.kind==='asset'&&!(Number(activeEntry.fxRateAtEntry)>0));
+
         const amountDisplay = entryIsForeign
           ? `${formatNativeCurrency(nativeDrawQty, activeEntry.currency)} (≈ ${formatMoney(deleteDrawTarget.draw.amount)})`
           : formatMoney(deleteDrawTarget.draw.amount);
@@ -1604,7 +1666,13 @@ export const EntryModal: React.FC<EntryModalProps> = ({
               ]
             : []),
           ...(() => {
-            if (isCreditCardExpense(activeEntry)) return [];
+            if (isCreditCardExpense(activeEntry)||unsafeForeign) return [];
+            if(destination){
+              if(destination.kind==='none')return [];
+              return [{id:'storage',label:(destination.kind==='asset'?'Storage Asset: ':'Bank Balance: ')+destination.label,
+                sublabel:'Reverse this tranche in the recorded destination.',icon:destination.kind==='asset'?'landmark' as const:'credit-card' as const,
+                defaultChecked:true}];
+            }
             const targetAccount = (deleteDrawTarget.draw.account || activeEntry.account || '').trim().toLowerCase();
             if (
               !targetAccount ||
@@ -1664,16 +1732,18 @@ export const EntryModal: React.FC<EntryModalProps> = ({
           <AffectedRecordsModal
             isOpen={Boolean(deleteDrawTarget)}
             title="Delete Tranche Draw"
-            subtitle="Choose which records and balances should be updated upon deleting this tranche."
+            subtitle={unsafeForeign?'The original destination or exchange rate cannot be verified. No change will be made here.':'Choose which records and balances should be updated upon deleting this tranche.'}
             itemDescription={`Tranche on ${DateUtils.formatDisplayDate(deleteDrawTarget.draw.date)}${deleteDrawTarget.draw.note ? ` — ${deleteDrawTarget.draw.note}` : ''}`}
             amountFormatted={amountDisplay}
             options={deleteDrawOptions}
             onConfirm={(selectedOptionIds) => {
+              if(unsafeForeign){showAppNotice('No change made. The original foreign payment destination and amount could not be verified.','warning');setDeleteDrawTarget(null);return;}
               deleteDraw(activeEntry.id, deleteDrawTarget.drawIndex, {
                 updateCashflow: selectedOptionIds.includes('cashflow'),
                 syncJob: selectedOptionIds.includes('job'),
                 revertStorage: selectedOptionIds.includes('storage'),
-                storageAssetId: deleteDrawTarget.draw.storageAssetId,
+                storageAssetId: destination?.kind==='asset'?destination.id:deleteDrawTarget.draw.storageAssetId,
+                operatingAccountKey: destination?.kind==='bank'?destination.key:undefined,
               });
               setDeleteDrawTarget(null);
             }}
@@ -1681,6 +1751,26 @@ export const EntryModal: React.FC<EntryModalProps> = ({
           />
         );
       })()}
+    </>);
+  if (inline) return (
+    <section className="cal-sheet cal-inline-entry" aria-labelledby="entryDialogTitle" ref={inlineRef}
+      onKeyDown={event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]')){event.preventDefault();event.stopPropagation();closeEditor();}}}>
+      {editor}
+    </section>
+  );
+  return (
+    <dialog
+      ref={dialogRef}
+      className="native-dialog entry-dialog"
+      aria-labelledby="entryDialogTitle"
+      onKeyDown={handleDialogKeyDown}
+      onClick={(e) => e.target === e.currentTarget && closeEditor()}
+      onCancel={(e) => {
+        e.preventDefault();
+        closeEditor();
+      }}
+    >
+      {editor}
     </dialog>
   );
 };

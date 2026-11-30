@@ -85,7 +85,8 @@ try {
   assert.equal(paid.draws[0].instapayFeeAmount, 5, 'fee is saved on the paid draw');
   assert.equal(saved.accounts.hsbc.balance, 14995, 'bank deduction includes the fee');
 
-  await partialRow.click();
+  await page.getByRole('button',{name:'Cash Flow Admin Mode',exact:true}).click();
+  await partialRow.locator('.cell-category').click();
   const editActualInput = page.locator('#entryForm input[name="actualAmount"]');
   await editActualInput.waitFor({ state: 'visible' });
   await editActualInput.fill('3000');

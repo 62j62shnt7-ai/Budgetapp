@@ -15,8 +15,10 @@ import { migrateInstallmentOccurrenceKeys } from '../../engine/salaryAndInstallm
 import { DateUtils } from '../../engine/dateUtils';
 import { defaultRates, inferAssetLocation } from '../../engine/currency';
 import { migrateBackupPayload, CURRENT_SCHEMA_VERSION } from '../../engine/migration';
+import { validateBudgetRestore } from '../../engine/backupValidation';
 import { DEFAULT_INSTAPAY_FEE_CONFIG, normalizeInstaPayFeeConfig } from '../../engine/instapayFees';
 import {
+  batchStorageAction,
   migrateFromLocalStorageIfNeeded,
   loadAllFromIndexedDB,
   restoreUndoHistoryFromStorage,
@@ -162,7 +164,7 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
     return JSON.stringify(payload, null, 2);
   },
 
-  importJSON: (jsonString: string, options?: { isRemoteSync?: boolean }) => {
+  importJSON: (jsonString: string, options?: { isRemoteSync?: boolean }) => batchStorageAction(() => {
     try {
       const parsed = typeof jsonString === 'string' ? JSON.parse(jsonString) : jsonString;
       if (!parsed || typeof parsed !== 'object') {
@@ -171,14 +173,14 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
       }
 
       const isRemoteSync = Boolean(options?.isRemoteSync);
+      validateBudgetRestore(parsed);
+      const migrated = migrateBackupPayload(parsed);
       const currentSnapshot = captureFinancialSnapshot(get());
 
       if (!isRemoteSync) {
         saveStorage(STORAGE_KEYS.importUndoBackup, currentSnapshot);
         recordUndoableStep(set, get, 'Data Import');
       }
-
-      const migrated = migrateBackupPayload(parsed);
 
       const atomicPayload: BudgetFinancialSnapshot = {
         entries: migrated.entries,
@@ -242,7 +244,7 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
       console.error('Failed to import JSON data:', e);
       return false;
     }
-  },
+  }),
 
   resetData: () => {
     return get().runTransaction('Reset Data', () => {
@@ -395,6 +397,7 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
   },
 
   isStorageReady: false,
+  storageRecoveryRequired: false,
   initStorage: async (force = false) => {
     if (get().isStorageReady && !force) return;
     if (initStoragePromise && !force) return initStoragePromise;
@@ -406,7 +409,7 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
         }
         const keysToLoad = Object.values(STORAGE_KEYS);
         const [storedData, undoData] = await Promise.all([
-          loadAllFromIndexedDB(keysToLoad),
+          loadAllFromIndexedDB(keysToLoad, true),
           restoreUndoHistoryFromStorage(),
         ]);
 
@@ -426,7 +429,22 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
           }
         }
 
-        const updates: Partial<BudgetStoreState> = { isStorageReady: true };
+        const updates: Partial<BudgetStoreState> = { isStorageReady: true, storageRecoveryRequired: false };
+        // Respect the immediately stored preference, or recover the older IndexedDB-only setting.
+        const accents = ['blue', 'teal', 'amber', 'rose', 'purple'] as const;
+        const isAccent = (value:unknown):value is BudgetStoreState['accent'] => accents.some(a=>a===value);
+        let savedAccent:unknown;
+        try {
+          if(typeof localStorage!=='undefined') savedAccent=JSON.parse(localStorage.getItem(STORAGE_KEYS.accent) || 'null');
+        } catch { /* Ignore a damaged or unavailable preference copy. */ }
+        const indexedAccent=storedData[STORAGE_KEYS.accent];
+        const accent=isAccent(savedAccent)?savedAccent:isAccent(indexedAccent)?indexedAccent:undefined;
+        if(accent){
+          updates.accent=accent;
+          try { if(typeof localStorage!=='undefined') localStorage.setItem(STORAGE_KEYS.accent,JSON.stringify(accent)); }
+          catch { /* Storage permission does not affect the loaded preference. */ }
+        }
+
 
         if (storedData && Object.keys(storedData).length > 0) {
           if (storedData[STORAGE_KEYS.entries]) {
@@ -551,7 +569,7 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
         }
       } catch (err) {
         console.warn('initStorage failed:', err);
-        set({ isStorageReady: true });
+        set({ isStorageReady: true, storageRecoveryRequired: true });
       } finally {
         setInitStoragePromise(null);
       }

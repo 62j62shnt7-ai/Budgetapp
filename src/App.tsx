@@ -1,24 +1,14 @@
+import { DRIVE_AVAILABLE, IS_BUDGET_PREVIEW } from './utils/buildMode';
 import React, { useState, useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { STORAGE_KEYS, useBudgetStore } from './store/useBudgetStore';
-import { useAppUpdateStatus } from './hooks/useAppUpdateStatus';
 import { useHashRouting } from './hooks/useHashRouting';
-import { Topbar } from './components/Layout/Topbar';
-import { Sidebar } from './components/Layout/Sidebar';
-import { BottomNav } from './components/Layout/BottomNav';
-
-// Views (eagerly loaded for instant zero-lag tab switching)
-import { DashboardView } from './components/Dashboard/DashboardView';
-import { DeficitsView } from './components/Deficits/DeficitsView';
-import { CashflowView } from './components/Cashflow/CashflowView';
-import { HistoryView } from './components/History/HistoryView';
-import { AccountsView } from './components/Accounts/AccountsView';
-import { StorageView } from './components/Storage/StorageView';
-import { JobsView } from './components/Jobs/JobsView';
-import { RatesView } from './components/Rates/RatesView';
+import { CalendarWorkspace } from './components/Calendar/CalendarWorkspace';
+import { AccountSetupModal } from './components/Layout/WorkspaceSettings';
+import { readWorkspacePreferences, saveWorkspacePreferences } from './components/Layout/workspacePreferences';
 
 // Modals
-import { EntryModal } from './components/Modals/EntryModal';
+import { EntryModal, type PendingFullPayment } from './components/Modals/EntryModal';
 import { LoanBridgeModal } from './components/Modals/LoanBridgeModal';
 import { StorageModal } from './components/Modals/StorageModal';
 import { InstallmentModal } from './components/Modals/InstallmentModal';
@@ -36,8 +26,7 @@ import { DataToolsModal } from './components/Modals/DataToolsModal';
 import { DeductAccountModal } from './components/Modals/DeductAccountModal';
 import { AccountTransferModal } from './components/Modals/AccountTransferModal';
 import { QuickAddModal, CommandPaletteModal } from './components/Modals/QuickAddModal';
-import { MobileActionSheet } from './components/Layout/MobileActionSheet';
-import { UndoToast } from './components/Common/UndoToast';
+import { UndoToast, showAppNotice } from './components/Common/UndoToast';
 import { DriveReconnectBanner } from './components/Common/DriveReconnectBanner';
 import { autoFetchLatestRates } from './engine/currency';
 import {
@@ -50,7 +39,7 @@ import {
 } from './services/googleDriveClient';
 import { getSyncEngine } from './services/syncEngine';
 import { flushPendingDriveSyncNow } from './store/slices/common';
-import { getPersistenceError, onPersistenceChange, retryFailedStorageWrites, onStorageChange } from './utils/storageAdapter';
+import { downloadRecoveryBackup, getPersistenceError, onPersistenceChange, retryFailedStorageWrites, onStorageChange } from './utils/storageAdapter';
 import type { CashEntry, InstaPayRefund, JobItem, Installment } from './types';
 
 export const App: React.FC = () => {
@@ -58,8 +47,6 @@ export const App: React.FC = () => {
     activeTab, 
     theme,
     accent,
-    sidebarCollapsed, 
-    toggleSidebar, 
     closeMobileSidebar, 
     updateRates,
   } = useBudgetStore(
@@ -67,8 +54,6 @@ export const App: React.FC = () => {
       activeTab: state.activeTab,
       theme: state.theme,
       accent: state.accent,
-      sidebarCollapsed: state.sidebarCollapsed,
-      toggleSidebar: state.toggleSidebar,
       closeMobileSidebar: state.closeMobileSidebar,
       updateRates: state.updateRates,
     }))
@@ -77,11 +62,12 @@ export const App: React.FC = () => {
   useHashRouting();
 
   // Modals state
-  const [actionSheetOpen, setActionSheetOpen] = useState(false);
-  const updateStatus = useAppUpdateStatus();
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [preferences, setPreferences] = useState(readWorkspacePreferences);
   const [entryModalOpen, setEntryModalOpen] = useState(false);
   const [entryModalType, setEntryModalType] = useState<'expense' | 'income'>('expense');
   const [entryToEdit, setEntryToEdit] = useState<CashEntry | null>(null);
+  const [presetActual,setPresetActual]=useState<number>();
 
   const [loanModalOpen, setLoanModalOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -109,6 +95,9 @@ export const App: React.FC = () => {
   // Sync & Tools
   const [driveSyncOpen, setDriveSyncOpen] = useState(false);
   const [dataToolsOpen, setDataToolsOpen] = useState(false);
+  const requiresRecovery = useBudgetStore(state => state.storageRecoveryRequired);
+  const storageReady = useBudgetStore(state => state.isStorageReady);
+  const [recoveryExportError, setRecoveryExportError] = useState(false);
   const [unsaved, setUnsaved] = useState(getPersistenceError);
   useEffect(() => onPersistenceChange(() => {
     const failed = getPersistenceError();
@@ -121,6 +110,8 @@ export const App: React.FC = () => {
   const [deductEntry, setDeductEntry] = useState<CashEntry | null>(null);
   const [deductActualAmount, setDeductActualAmount] = useState<number>(0);
   const [deductRefunds, setDeductRefunds] = useState<InstaPayRefund[] | undefined>();
+
+  const [pendingFullPayment, setPendingFullPayment] = useState<PendingFullPayment>();
 
   // Account Transfer modal
   const [transferModalOpen, setTransferModalOpen] = useState(false);
@@ -146,7 +137,7 @@ export const App: React.FC = () => {
     } catch {}
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', theme === 'light' ? '#f8fafc' : '#000000');
+      metaTheme.setAttribute('content', theme === 'light' ? '#f6f9fe' : '#0d1829');
     }
   }, [theme]);
 
@@ -214,12 +205,14 @@ export const App: React.FC = () => {
     let cleanupPendingInteraction: (() => void) | null = null;
 
     const fetchRates = async (force = false) => {
-      if (!navigator.onLine) return;
+      if (IS_BUDGET_PREVIEW || !navigator.onLine) return;
       if (!force && Date.now() - lastRatesFetchTime < RATES_INTERVAL_MS) return;
       try {
-        const currentRates = useBudgetStore.getState().rates;
+        const state = useBudgetStore.getState();
+        if (!state.isStorageReady || state.storageRecoveryRequired) return;
+        const currentRates = state.rates;
         const updated = await autoFetchLatestRates(currentRates);
-        if (updated && isMounted) {
+        if (updated && isMounted && !useBudgetStore.getState().storageRecoveryRequired) {
           lastRatesFetchTime = Date.now();
           updateRates(updated);
         }
@@ -229,6 +222,8 @@ export const App: React.FC = () => {
     };
 
     const runSyncAsLeader = async (trigger: 'poll' | 'tab_reactivated' | 'online' | 'token_refreshed') => {
+      const budget = useBudgetStore.getState();
+      if (!DRIVE_AVAILABLE || !budget.isStorageReady || budget.storageRecoveryRequired) return;
       if (!navigator.onLine || document.visibilityState !== 'visible') return;
       lastBackgroundCheckTime = Date.now();
 
@@ -357,16 +352,12 @@ export const App: React.FC = () => {
       window.removeEventListener('focus', onTabReactivated);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [updateRates]);
-
-  // Synchronize sidebar collapsed state to body class
-  useEffect(() => {
-    document.body.classList.toggle('sidebar-collapsed', Boolean(sidebarCollapsed));
-  }, [sidebarCollapsed]);
+  }, [updateRates, storageReady, requiresRecovery]);
 
   // Global Keyboard Shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (!storageReady || requiresRecovery) return;
       if (e.key === 'Escape') {
         const openDialogs = Array.from(document.querySelectorAll<HTMLDialogElement>('dialog.native-dialog[open]'));
         const dialog = openDialogs.at(-1);
@@ -397,7 +388,7 @@ export const App: React.FC = () => {
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
         e.preventDefault();
-        toggleSidebar();
+        setCommandPaletteOpen(open => !open);
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'e') {
         e.preventDefault();
         setEntryModalType('expense');
@@ -415,26 +406,18 @@ export const App: React.FC = () => {
         e.preventDefault();
         handleOpenTransferModal();
       } else if (e.key === '/') {
-        e.preventDefault();
-        if (activeTab === 'history') {
-          const s = document.getElementById('historySearch') as HTMLInputElement | null;
-          if (s) {
-            s.focus();
-            s.select?.();
-          }
-        } else {
-          const s = (document.getElementById('searchEntries') || document.getElementById('cfSearch')) as HTMLInputElement | null;
-          if (s) {
-            s.focus();
-            s.select?.();
-          }
+        const search = document.querySelector<HTMLInputElement>(`#${activeTab} input[type="search"]`);
+        if (search) {
+          e.preventDefault();
+          search.focus();
+          search.select();
         }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [toggleSidebar, closeMobileSidebar, activeTab, quickAddOpen, commandPaletteOpen]);
+  }, [closeMobileSidebar, activeTab, quickAddOpen, commandPaletteOpen, storageReady, requiresRecovery]);
 
   const handleOpenEntryModal = (type: 'expense' | 'income') => {
     setEntryModalType(type);
@@ -472,97 +455,72 @@ export const App: React.FC = () => {
     setRateModalOpen(true);
   };
 
-  const handleDeductPrompt = (entry: CashEntry, actualAmount: number, refunds?: InstaPayRefund[]) => {
+  const handleDeductPrompt = (entry: CashEntry, actualAmount: number, refunds?: InstaPayRefund[], pending?: PendingFullPayment) => {
+    setPendingFullPayment(pending);
     setDeductEntry(entry);
     setDeductActualAmount(actualAmount);
     setDeductRefunds(refunds);
     setDeductModalOpen(true);
   };
 
-  const renderActiveView = () => {
-    switch (activeTab) {
-      case 'dashboard':
-        return <DashboardView onOpenTransferModal={handleOpenTransferModal} />;
-      case 'deficits':
-        return (
-          <DeficitsView
-            onBridgeDeficit={() => setLoanModalOpen(true)}
-            onDeductPrompt={handleDeductPrompt}
-            onOpenTransferModal={handleOpenTransferModal}
-          />
-        );
-      case 'cashflow':
-        return (
-          <CashflowView
-            onOpenEntryModal={handleOpenEntryModal}
-            onEditEntry={(entry) => {
-              setEntryToEdit(entry);
-              setEntryModalType(entry.type);
-              setEntryModalOpen(true);
-            }}
-            onDeductPrompt={handleDeductPrompt}
-            onOpenTransferModal={handleOpenTransferModal}
-            onOpenInstallmentModal={(inst) => {
-              setInstallmentToEdit(inst || null);
-              setInstallmentModalOpen(true);
-            }}
-          />
-        );
-      case 'history':
-        return (
-          <HistoryView
-            onEditEntry={(entry) => {
-              setEntryToEdit(entry);
-              setEntryModalType(entry.type);
-              setEntryModalOpen(true);
-            }}
-          />
-        );
-      case 'accounts':
-        return <AccountsView />;
-      case 'storage':
-        return <StorageView onOpenStorageModal={() => setStorageModalOpen(true)} />;
-      case 'jobs':
-        return (
-          <JobsView
-            onOpenJobModal={handleOpenJobModal}
-            onOpenLogDayModal={handleOpenLogDay}
-            onOpenExpenseModal={handleOpenJobExpense}
-            onOpenPaymentModal={handleOpenJobPayment}
-            onOpenForecastModal={handleOpenJobForecast}
-          />
-        );
-      case 'rates':
-        return <RatesView onOpenRateModal={handleOpenRateModal} />;
-      default:
-        return <DashboardView />;
+  const openDrivePanel = () => {
+    if (!DRIVE_AVAILABLE) {
+      showAppNotice('Google Drive is disabled in this preview.', 'warning');
+      return;
     }
+    setDriveSyncOpen(true);
   };
-
+  const exportRecovery = () => {
+    setRecoveryExportError(false);
+    void downloadRecoveryBackup().catch(() => setRecoveryExportError(true));
+  };
+  const inlineEntry=false;
+  const entryEditor=(
+  <EntryModal inline={inlineEntry}
+        isOpen={entryModalOpen}
+        defaultExpenseAccount={preferences.primaryBank}
+        allowHomePayment={activeTab !== 'history'}
+        allowFundingCorrection={activeTab === 'history'}
+        initialType={entryModalType}
+        entryToEdit={entryToEdit}
+        presetActual={presetActual}
+        onClose={() => {setEntryModalOpen(false);setPresetActual(undefined);}}
+        onDeductPrompt={handleDeductPrompt}
+      />
+  );
+  if (!storageReady) return <main className="app-shell"><p role="status">Loading your budget…</p></main>;
+  if (requiresRecovery) return (
+    <main className="app-shell">
+      <section className="panel" role="alert">
+        <h1>Budget recovery needed</h1>
+        <p>Your saved data could not be loaded. Editing and sync are paused.</p>
+        <button type="button" onClick={exportRecovery}>Export recovery backup</button>
+        <button type="button" onClick={() => { void useBudgetStore.getState().initStorage(true); }}>Retry loading</button>
+        {recoveryExportError && <p>Could not export recovery data. Keep this page open and try again.</p>}
+      </section>
+    </main>
+  );
   return (
     <>
       {unsaved && <div role="alert">Changes are not saved to this device. Keep this page open.
         <button type="button" onClick={() => { void retryFailedStorageWrites().catch(() => {}); }}>Retry saving</button>
-        <button type="button" onClick={() => setDataToolsOpen(true)}>Export recovery backup</button>
+        <button type="button" onClick={exportRecovery}>Export recovery backup</button>
+        {recoveryExportError && <p>Could not export recovery data. Keep this page open and try again.</p>}
       </div>}
-      <Sidebar onOpenDriveSync={() => setDriveSyncOpen(true)} />
-      <main className="app-shell has-bottom-nav">
-        <Topbar
-          onOpenEntryModal={handleOpenEntryModal}
-          onOpenLoanModal={() => setLoanModalOpen(true)}
-          onOpenDataTools={() => setDataToolsOpen(true)}
-          onOpenDriveSync={() => setDriveSyncOpen(true)}
-          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-        />
-        <DriveReconnectBanner onOpenDriveSync={() => setDriveSyncOpen(true)} />
-        {renderActiveView()}
+      <a className="workspace-skip" href="#workspace-heading" onClick={event => {
+        event.preventDefault();
+        document.getElementById('workspace-heading')?.focus();
+      }}>Skip to content</a>
+      <main>
+        {DRIVE_AVAILABLE && <DriveReconnectBanner onOpenDriveSync={openDrivePanel} />}
+        <CalendarWorkspace preferences={preferences} editor={inlineEntry ? entryEditor : undefined} onDiscardEditor={()=>setEntryModalOpen(false)}
+          onEntry={(entry,actual)=>{setPresetActual(actual);setEntryToEdit(entry);setEntryModalType(entry.type);setEntryModalOpen(true);}}
+          onNew={handleOpenEntryModal} onTransfer={handleOpenTransferModal}
+          onInstallment={inst=>{setInstallmentToEdit(inst??null);setInstallmentModalOpen(true);}}
+          onLoan={()=>setLoanModalOpen(true)} onAsset={()=>setStorageModalOpen(true)} onRate={handleOpenRateModal}
+          onData={()=>setDataToolsOpen(true)} onSetup={()=>setSetupOpen(true)} onDrive={openDrivePanel} onSearch={()=>setCommandPaletteOpen(true)}
+          jobs={{edit:handleOpenJobModal,log:handleOpenLogDay,expense:handleOpenJobExpense,payment:handleOpenJobPayment,forecast:handleOpenJobForecast}} />
       </main>
-
-      {/* Mobile Bottom Navigation Bar */}
-      <BottomNav
-        onOpenMobileMenu={() => setActionSheetOpen(true)}
-        onOpenQuickAdd={() => handleOpenEntryModal('expense')}
-      />
 
       {/* Global Command Palette (⌘K / Ctrl+K) */}
       <CommandPaletteModal
@@ -573,7 +531,7 @@ export const App: React.FC = () => {
         onOpenTransfer={() => handleOpenTransferModal()}
         onOpenLoan={() => setLoanModalOpen(true)}
         onOpenDataTools={() => setDataToolsOpen(true)}
-        onOpenDriveSync={() => setDriveSyncOpen(true)}
+        onOpenDriveSync={openDrivePanel}
       />
 
       {/* Quick Add Bottom Sheet */}
@@ -586,26 +544,7 @@ export const App: React.FC = () => {
         onOpenLoan={() => setLoanModalOpen(true)}
       />
 
-      {/* Global Modals */}
-      <MobileActionSheet
-        isOpen={actionSheetOpen}
-        onClose={() => setActionSheetOpen(false)}
-        onOpenEntryModal={handleOpenEntryModal}
-        onOpenLoanModal={() => setLoanModalOpen(true)}
-        onOpenDataTools={() => setDataToolsOpen(true)}
-        onOpenDriveSync={() => setDriveSyncOpen(true)}
-        updateStatus={updateStatus}
-      />
-
-      <EntryModal
-        isOpen={entryModalOpen}
-        allowHomePayment={activeTab === 'cashflow'}
-        allowFundingCorrection={activeTab === 'history'}
-        initialType={entryModalType}
-        entryToEdit={entryToEdit}
-        onClose={() => setEntryModalOpen(false)}
-        onDeductPrompt={handleDeductPrompt}
-      />
+      {!inlineEntry && entryEditor}
 
       <LoanBridgeModal
         isOpen={loanModalOpen}
@@ -662,12 +601,12 @@ export const App: React.FC = () => {
         onClose={() => setRateModalOpen(false)}
       />
 
-      <DriveSyncModal
+      {DRIVE_AVAILABLE && <DriveSyncModal
         isOpen={driveSyncOpen}
         onClose={() => setDriveSyncOpen(false)}
-      />
+      />}
 
-      <SyncConflictModal />
+      {DRIVE_AVAILABLE && <SyncConflictModal />}
 
       <DataToolsModal
         isOpen={dataToolsOpen}
@@ -679,7 +618,8 @@ export const App: React.FC = () => {
         entry={deductEntry}
         actualAmount={deductActualAmount}
         refunds={deductRefunds}
-        onClose={() => { setDeductModalOpen(false); setDeductRefunds(undefined); }}
+        pending={pendingFullPayment}
+        onClose={() => { setDeductModalOpen(false); setDeductRefunds(undefined); setPendingFullPayment(undefined); }}
       />
 
       <AccountTransferModal
@@ -691,6 +631,13 @@ export const App: React.FC = () => {
         onClose={() => setTransferModalOpen(false)}
       />
 
+      {setupOpen && <AccountSetupModal open onClose={() => setSetupOpen(false)} initial={preferences}
+        onSave={value => {
+          saveWorkspacePreferences(value);
+          setPreferences(value);
+          setSetupOpen(false);
+          showAppNotice('Account preferences saved.', 'success');
+        }} />}
       <UndoToast />
     </>
   );

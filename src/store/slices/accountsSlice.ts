@@ -37,17 +37,33 @@ export const createAccountsSlice: SliceCreator<AccountsSlice> = (set, get) => ({
     });
   },
 
-  transferAccountFunds: (fromAccountKey, toAccountKey, amount, note) => {
+  transferAccountFunds: (fromAccountKey, toAccountKey, amount, note, reversalOf) => {
     const fromAcc = get().accounts[fromAccountKey];
     const toAcc = get().accounts[toAccountKey];
     const amt = Math.round(Number(amount) * 100) / 100;
-    if (!fromAcc || !toAcc || amt <= 0 || fromAccountKey === toAccountKey) return false;
+    if (!fromAcc || !toAcc || !Number.isFinite(amt) || amt <= 0 || fromAccountKey === toAccountKey) return false;
+    if (reversalOf) {
+      const history = Object.values(get().accounts).flatMap(account => account.transfers ?? []);
+      const original = history.find(transfer => transfer.id === reversalOf);
+      if (!original || original.reversalOf || original.from !== toAccountKey ||
+        original.to !== fromAccountKey || original.amount !== amt ||
+        history.some(transfer => transfer.reversalOf === reversalOf)) return false;
+    }
     const label = note || `Transfer ${formatMoney(amt)} from ${fromAcc.name} to ${toAcc.name}`;
     get().runTransaction(label, () => {
       const accounts = { ...get().accounts };
       accounts[fromAccountKey] = {
         ...accounts[fromAccountKey],
         balance: Math.round((Number(accounts[fromAccountKey].balance || 0) - amt) * 100) / 100,
+        transfers: [...(accounts[fromAccountKey].transfers ?? []), {
+          id: crypto.randomUUID(),
+          from: fromAccountKey,
+          to: toAccountKey,
+          amount: amt,
+          recordedAt: new Date().toISOString(),
+          ...(note ? { note } : {}),
+          ...(reversalOf ? { reversalOf } : {}),
+        }],
       };
       accounts[toAccountKey] = {
         ...accounts[toAccountKey],
@@ -58,6 +74,13 @@ export const createAccountsSlice: SliceCreator<AccountsSlice> = (set, get) => ({
       scheduleAutoDriveSync(get);
     });
     return true;
+  },
+
+  reverseAccountTransfer: id => {
+    const original = Object.values(get().accounts).flatMap(account => account.transfers ?? [])
+      .find(transfer => transfer.id === id);
+    if (!original) return false;
+    return get().transferAccountFunds(original.to, original.from, original.amount, 'Transfer reversal', id);
   },
 
   updateCreditSettlementOverride: (id, override) => {

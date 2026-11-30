@@ -16,6 +16,7 @@ import {
   setTransactionDepth,
 } from './common';
 import {
+  batchStorageAction,
   persistUndoHistoryToStorage,
   clearStoredUndoHistory,
 } from '../../utils/storageAdapter';
@@ -28,12 +29,18 @@ export const createUndoSlice: SliceCreator<UndoSlice> = (set, get) => ({
   runTransaction: <T>(label: string, fn: () => T): T => {
     if (transactionDepth > 0) return fn();
     const snapshot = captureFinancialSnapshot(get());
-    recordUndoableStep(set, get, label);
     setTransactionDepth(transactionDepth + 1);
     setIsTransactionRunning(true);
     let isPromise = false;
     try {
-      const result = fn();
+      const result = batchStorageAction(() => {
+        // The undo snapshot must reflect the state before the action. Capture
+        // it before setting the transaction-running flag used by nested calls.
+        setIsTransactionRunning(false);
+        recordUndoableStep(set, get, label);
+        setIsTransactionRunning(true);
+        return fn();
+      });
       if (result && typeof (result as unknown as { then?: unknown }).then === 'function') {
         isPromise = true;
         return ((result as unknown as Promise<unknown>)
@@ -74,7 +81,7 @@ export const createUndoSlice: SliceCreator<UndoSlice> = (set, get) => ({
     }
   },
 
-  undo: () => {
+  undo: () => batchStorageAction(() => {
     const { undoStack, redoStack } = get();
     if (undoStack.length === 0) return false;
 
@@ -117,9 +124,9 @@ export const createUndoSlice: SliceCreator<UndoSlice> = (set, get) => ({
     void persistUndoHistoryToStorage(nextUndoStack, nextRedoStack);
     scheduleAutoDriveSync(get, false, { isUserEdit: true });
     return true;
-  },
+  }),
 
-  redo: () => {
+  redo: () => batchStorageAction(() => {
     const { undoStack, redoStack } = get();
     if (redoStack.length === 0) return false;
 
@@ -162,7 +169,7 @@ export const createUndoSlice: SliceCreator<UndoSlice> = (set, get) => ({
     void persistUndoHistoryToStorage(nextUndoStack, nextRedoStack);
     scheduleAutoDriveSync(get, false, { isUserEdit: true });
     return true;
-  },
+  }),
 
   dismissUndoToast: () => set({ undoToast: null }),
 

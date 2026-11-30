@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light" data-budget-skin="daily">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>Budget Control</title>
+    <title>Budget Control · Daily</title>
     <!-- iOS Home Screen & PWA Capabilities -->
     <link rel="canonical" href="https://62j62shnt7-ai.github.io/Budgetapp/">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -11,7 +11,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Budget Control">
     <meta name="application-name" content="Budget Control">
-    <meta name="theme-color" content="#000000">
+    <meta name="theme-color" content="#f6f9fe">
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="apple-touch-icon" href="icon.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -28,7 +28,7 @@
               document.documentElement.setAttribute('data-theme', parsed === 'light' ? 'light' : 'dark');
               document.documentElement.setAttribute('data-oled', String(parsed === 'oled'));
               var m = document.querySelector('meta[name="theme-color"]');
-              if (m) m.setAttribute('content', parsed === 'dark' ? '#000000' : '#f8fafc');
+              if (m) m.setAttribute('content', parsed === 'light' ? '#f6f9fe' : '#0d1829');
             }
           }
           var accent = localStorage.getItem('budget-control-accent');

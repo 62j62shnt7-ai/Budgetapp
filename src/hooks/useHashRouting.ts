@@ -11,6 +11,8 @@ const VALID_TABS: Record<string, ViewTab> = {
   storage: 'storage',
   jobs: 'jobs',
   rates: 'rates',
+  cards: 'cards',
+  tools: 'tools',
 };
 
 function getTabFromHash(): ViewTab | null {

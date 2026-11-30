@@ -1259,14 +1259,16 @@ const deleteLoanOpts = buildEntryDeleteOptions(loanFacilityEntry, {
 });
 assert.strictEqual(deleteLoanOpts.options.some((o) => o.id === 'draws'), true, 'Loan inflow facility entry with 1 draw retains Recorded Tranches option');
 
-// Verify upgradeLoadedEntries purges single-draw array on regular entries
+// Verify upgradeLoadedEntries compacts only redundant draws, never recorded draw identity.
 const rawLoadedEntries = [
   { id: 'raw-1', category: 'Groceries', amount: 500, type: 'expense', draws: [{ id: 'd1', amount: 500, date: '2026-10-01' }] },
   { id: 'raw-2', category: 'Car Loan Inflow', amount: 50000, type: 'income', loanId: 'loan-1', draws: [{ id: 'd2', amount: 50000, date: '2026-10-01' }] },
   { id: 'raw-3', category: 'Home Renovation', amount: 10000, type: 'expense', draws: [{ id: 'd3', amount: 5000, date: '2026-10-01' }, { id: 'd4', amount: 5000, date: '2026-10-05' }] },
+  { id: 'raw-4', category: 'Groceries', amount: 500, date: '2026-10-01', type: 'expense', draws: [{ amount: 500, date: '2026-10-01' }] },
 ];
 const upgraded = upgradeLoadedEntries(rawLoadedEntries);
-assert.strictEqual(upgraded[0].draws, undefined, 'Single-draw array on regular groceries entry is purged to undefined');
+assert.deepStrictEqual(upgraded[0].draws, rawLoadedEntries[0].draws, 'Persisted single draw identity survives reload');
+assert.strictEqual(upgraded[3].draws, undefined, 'Redundant anonymous draw is still compacted');
 assert.strictEqual(upgraded[1].draws.length, 1, 'Loan facility single draw is preserved');
 assert.strictEqual(upgraded[2].draws.length, 2, 'Multi-draw entries are preserved');
 

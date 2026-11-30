@@ -3,8 +3,10 @@ import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore, STORAGE_KEYS } from '../../store/useBudgetStore';
 import { executeAppRefresh } from '../../utils/appRefresh';
 import { detectRecurringCandidateGroups } from '../../utils/recurringDetector';
+import { migrateBackupPayload } from '../../engine/migration';
+import { validateBudgetRestore } from '../../engine/backupValidation';
 import { DateUtils } from '../../engine/dateUtils';
-import { loadStorageSync, loadStorageAsync } from '../../utils/storageAdapter';
+import { flushStorageWrites, loadStorageSync, loadStorageAsync } from '../../utils/storageAdapter';
 import { showAppNotice, requestAppConfirm } from '../Common/UndoToast';
 import {
   Settings,
@@ -225,11 +227,41 @@ export const DataToolsModal: React.FC<DataToolsModalProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       const content = event.target?.result as string;
       if (content) {
+        try {
+          const payload: unknown = JSON.parse(content);
+          validateBudgetRestore(payload);
+          const backup = migrateBackupPayload(payload);
+          const missingRates = [...backup.entries, ...backup.archivedEntries].filter(row =>
+            row.currency && row.currency !== 'EGP' && row.originalAmount !== undefined && !row.fxRateAtEntry
+          ).length;
+          if (!await requestAppConfirm({
+            title: 'Restore this budget backup?',
+            message: `Replace this device’s budget with ${backup.entries.length} active entries, ${backup.archivedEntries.length} archived entries, ${Object.keys(backup.accounts).length} accounts and ${backup.storageAssets.length} assets.` +
+              (!backup.entries.length && !backup.archivedEntries.length ? ' This backup has no ledger entries.' : '') +
+              (missingRates ? ` ${missingRates} foreign-currency entries have no recorded rate; their saved EGP amounts will be kept.` : ''),
+            confirmLabel: 'Restore backup',
+            tone: 'warning',
+          })) {
+            if (e.target.files?.[0] === file) e.target.value = '';
+            return;
+          }
+        } catch (error) {
+          showAppNotice(error instanceof Error ? error.message : 'Invalid backup. Nothing was imported.', 'danger');
+          if (e.target.files?.[0] === file) e.target.value = '';
+          return;
+        }
+        if (e.target.files?.[0] !== file) return;
         const ok = importJSON(content);
         if (ok) {
+          try { await flushStorageWrites(); }
+          catch {
+            showAppNotice('The restore has not been saved. Keep this page open and use Retry saving or Export recovery backup.', 'danger');
+            if (e.target.files?.[0] === file) e.target.value = '';
+            return;
+          }
           const state = useBudgetStore.getState();
           showAppNotice(
             `Restored ${state.entries.length} entries, ${Object.keys(state.accounts).length} accounts, ${state.storageAssets.length} assets.`,
@@ -240,7 +272,7 @@ export const DataToolsModal: React.FC<DataToolsModalProps> = ({
           showAppNotice('Failed to parse backup JSON file. Ensure it is a valid Budget Control export.', 'danger');
         }
       }
-      e.target.value = '';
+      if (e.target.files?.[0] === file) e.target.value = '';
     };
     reader.readAsText(file);
   };

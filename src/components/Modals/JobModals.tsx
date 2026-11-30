@@ -23,7 +23,7 @@ export const JobFormModal: React.FC<JobFormModalProps> = ({ isOpen, jobToEdit, o
   const [startDate, setStartDate] = useState(DateUtils.todayString());
   const [endDate, setEndDate] = useState('');
   const [currency, setCurrency] = useState('USD');
-  const [type, setType] = useState<'daily_rate' | 'lumpsum'>('daily_rate');
+  const [type, setType] = useState<'daily_rate' | 'lumpsum' | 'hourly'>('daily_rate');
   const [dailyRate, setDailyRate] = useState('');
   const [lumpSumAmount, setLumpSumAmount] = useState('');
   const [status, setStatus] = useState<'active' | 'invoiced' | 'partial' | 'paid'>('active');
@@ -40,9 +40,10 @@ export const JobFormModal: React.FC<JobFormModalProps> = ({ isOpen, jobToEdit, o
       setStartDate(jobToEdit.startDate || '');
       setEndDate(jobToEdit.endDate || '');
       setCurrency(jobToEdit.currency || 'USD');
-      setType(jobToEdit.type === 'lumpsum' ? 'lumpsum' : 'daily_rate');
-      setDailyRate(jobToEdit.dailyRate ? String(jobToEdit.dailyRate) : '');
-      setLumpSumAmount(jobToEdit.lumpSumAmount ? String(jobToEdit.lumpSumAmount) : '');
+      const kind = jobToEdit.type ?? jobToEdit.rateType;
+      setType(kind === 'hourly' ? 'hourly' : kind === 'lumpsum' || kind === 'fixed' ? 'lumpsum' : 'daily_rate');
+      setDailyRate(String(jobToEdit.dailyRate ?? jobToEdit.rateAmount ?? ''));
+      setLumpSumAmount(String(jobToEdit.lumpSumAmount ?? jobToEdit.rateAmount ?? ''));
       setStatus(
         jobToEdit.status === 'invoiced' || jobToEdit.status === 'partial' || jobToEdit.status === 'paid'
           ? jobToEdit.status
@@ -70,6 +71,7 @@ export const JobFormModal: React.FC<JobFormModalProps> = ({ isOpen, jobToEdit, o
     if (!title.trim() || !client.trim()) return;
 
     const baseJob: JobItem = {
+      ...jobToEdit,
       id: jobToEdit ? jobToEdit.id : `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       title: title.trim(),
       client: client.trim(),
@@ -77,6 +79,8 @@ export const JobFormModal: React.FC<JobFormModalProps> = ({ isOpen, jobToEdit, o
       endDate: endDate || undefined,
       currency,
       type,
+      rateType: type === 'hourly' ? 'hourly' : type === 'lumpsum' ? 'fixed' : 'daily',
+      rateAmount: type === 'hourly' ? Number(dailyRate) || 0 : undefined,
       dailyRate: type === 'daily_rate' ? Number(dailyRate) || 0 : undefined,
       lumpSumAmount: type === 'lumpsum' ? Number(lumpSumAmount) || 0 : undefined,
       status,
@@ -129,7 +133,7 @@ export const JobFormModal: React.FC<JobFormModalProps> = ({ isOpen, jobToEdit, o
           />
         </label>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+        <div className="job-date-fields">
           <label>
             Start Date
             <input
@@ -164,16 +168,17 @@ export const JobFormModal: React.FC<JobFormModalProps> = ({ isOpen, jobToEdit, o
           </label>
           <label>
             Compensation Type
-            <select value={type} onChange={(e) => setType(e.target.value as 'daily_rate' | 'lumpsum')}>
+            <select value={type} onChange={(e) => setType(e.target.value as 'daily_rate' | 'lumpsum' | 'hourly')}>
               <option value="daily_rate">Daily Rate</option>
+              <option value="hourly">Hourly Rate</option>
               <option value="lumpsum">Lump Sum (Fixed)</option>
             </select>
           </label>
         </div>
 
-        {type === 'daily_rate' ? (
+        {type !== 'lumpsum' ? (
           <label>
-            Daily Rate ({currency})
+            {type === 'hourly' ? 'Hourly rate' : 'Daily rate'} ({currency})
             <input
               name="dailyRate"
               type="number"

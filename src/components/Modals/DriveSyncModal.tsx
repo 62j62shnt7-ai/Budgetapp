@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore } from '../../store/useBudgetStore';
+import { Modal } from '../Common/Modal';
 import { requestAppConfirm } from '../Common/UndoToast';
 import {
   Cloud,
-  X,
   CheckCircle2,
   AlertTriangle,
   Lock,
@@ -33,7 +33,6 @@ import {
   signInWithGoogleDrive,
   signOutFromGoogleDrive,
   preWarmGisTokenClient,
-  downloadBudgetFromDrive,
   createUserSnapshot,
   listDailyBackups,
   listEditSnapshots,
@@ -172,34 +171,14 @@ export const DriveSyncModal: React.FC<DriveSyncModalProps> = ({ isOpen, onClose 
     } else if (user) {
       setDriveUser(user);
       useBudgetStore.getState().setDriveUser(user);
-      useBudgetStore.getState().setDriveSyncStatus('synced');
-      
-      // Auto-reconciliation choice matrix on sign-in (Phase 0.4)
       try {
-        const pullRes = await downloadBudgetFromDrive();
-        const state = useBudgetStore.getState();
-        const hasLocalData = state.entries.length > 0 || state.archivedEntries.length > 0;
-        const hasUnsynced = state.hasUnsyncedChanges;
-
-        if (pullRes.success && pullRes.payload) {
-          if (hasUnsynced || hasLocalData) {
-            // Prompt user: Keep Mine or Take Theirs via conflict modal
-            await getSyncEngine().sync('first_signin_detected');
-            showMsg(`✓ Connected as ${user.name}! Cloud budget detected — review choices.`);
-          } else {
-            // Local is fresh/empty -> auto-import remote
-            importJSON(JSON.stringify(pullRes.payload), { isRemoteSync: true });
-            showMsg(`✓ Connected as ${user.name}! Restored latest budget from Google Drive.`);
-          }
-        } else {
-          // No remote file found yet -> push local if populated
-          if (hasLocalData) {
-            await getSyncEngine().sync('first_signin_push', { forcePush: true });
-          }
-          showMsg(`✓ Connected as ${user.name} (${user.email})! Ready to sync.`);
-        }
+        await getSyncEngine().sync('drive_signin', { reconcileOnConnect: true });
+        const status = useBudgetStore.getState().driveSyncStatus;
+        if (status === 'conflict') showMsg(`Connected as ${user.name}. Review the local and Drive copies before syncing.`);
+        else if (status === 'synced') showMsg(`Connected as ${user.name}. Google Drive is ready.`);
+        else showMsg('Connected, but the budget was not synced. Check Drive access and try again.', true);
       } catch {
-        showMsg(`✓ Connected as ${user.name} (${user.email})!`);
+        showMsg('Connected, but the budget was not synced.', true);
       } finally {
         setIsLoading(false);
         void fetchCloudDetails();
@@ -224,7 +203,9 @@ export const DriveSyncModal: React.FC<DriveSyncModalProps> = ({ isOpen, onClose 
     setIsLoading(true);
     try {
       await getSyncEngine().sync('manual_push', { forcePush: true });
-      showMsg(`✓ Saved live budget to Google Drive! (${new Date().toLocaleTimeString()})`);
+      const state = useBudgetStore.getState();
+      if (state.driveSyncStatus === 'synced' && !state.hasUnsyncedChanges) showMsg('Saved live budget to Google Drive.');
+      else showMsg('Not synced. Check the sync status before retrying.', true);
       void fetchCloudDetails();
     } catch (err) {
       showMsg(`Upload error: ${(err as Error).message}`, true);
@@ -237,7 +218,9 @@ export const DriveSyncModal: React.FC<DriveSyncModalProps> = ({ isOpen, onClose 
     setIsLoading(true);
     try {
       await getSyncEngine().sync('manual_pull', { forcePull: true });
-      showMsg(`✓ Pulled latest budget ledger from your Google Drive! (${new Date().toLocaleTimeString()})`);
+      const state = useBudgetStore.getState();
+      if (state.driveSyncStatus === 'synced' && !state.hasUnsyncedChanges) showMsg('Pulled latest budget from Google Drive.');
+      else showMsg('Not synced. Check the sync status before retrying.', true);
       void fetchCloudDetails();
     } catch (err) {
       showMsg(`Restore error: ${(err as Error).message}`, true);
@@ -434,22 +417,18 @@ export const DriveSyncModal: React.FC<DriveSyncModalProps> = ({ isOpen, onClose 
       : userSnapshots;
 
   return (
-    <dialog
-      open
-      className="native-dialog gist-sync-dialog"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      style={{ display: 'block', zIndex: 1000, maxWidth: '720px', width: 'min(720px, 94vw)' }}
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="gist-sync-dialog"
+      maxWidth="720px"
+      title={(
+        <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0, fontSize: '16px' }}>
+          <Cloud size={18} style={{ color: 'var(--blue, #3b82f6)' }} aria-hidden="true" />
+          Google Drive Cloud Sync
+        </h3>
+      )}
     >
-      <div className="dialog-heading">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Cloud size={18} style={{ color: 'var(--blue, #3b82f6)' }} />
-          <h3 style={{ margin: 0, fontSize: '16px' }}>Google Drive Cloud Sync</h3>
-        </div>
-        <button className="icon-button close-dialog-btn" type="button" aria-label="Close dialog" onClick={onClose}>
-          <X size={16} />
-        </button>
-      </div>
-
       {statusMessage && (
         <div className={`gist-sync-message ${statusMessage.isError ? 'is-error' : ''}`} role="status" aria-live="polite" style={{ margin: '12px 0' }}>
           <span>{statusMessage.text}</span>
@@ -944,6 +923,6 @@ export const DriveSyncModal: React.FC<DriveSyncModalProps> = ({ isOpen, onClose 
           </div>
         )}
       </div>
-    </dialog>
+    </Modal>
   );
 };

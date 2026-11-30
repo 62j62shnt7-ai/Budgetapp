@@ -2,6 +2,7 @@
 // Salary Matrix & Installment Projection Generators
 // ==========================================================================
 import { DateUtils } from './dateUtils';
+import { getEntryActualAmount } from './forecast';
 import type { CashEntry, Installment, SalaryPayment } from '../types';
 
 export function monthIndexFromYearMonth(ymString: string): number {
@@ -93,6 +94,26 @@ export function buildInstallmentEntries(installments: Installment[]): CashEntry[
     }
 
     return entries;
+  });
+}
+
+/** Prevent a schedule edit from erasing or altering any paid/dismissed occurrence. */
+export function changesRecordedInstallment(
+  current: Installment,
+  proposed: Installment,
+  actuals: Record<string, number>,
+  savedRows: CashEntry[],
+  deletedForecasts: string[],
+): boolean {
+  const saved = new Map(savedRows.map(row => [row.id, row]));
+  const next = new Map(buildInstallmentEntries([proposed]).map(row => [row.id, row]));
+  const dismissed = new Set(deletedForecasts);
+  return buildInstallmentEntries([current]).some(row => {
+    const materialized = saved.get(row.id);
+    if (getEntryActualAmount(materialized ?? row, actuals) <= 0 &&
+      getEntryActualAmount(row, actuals) <= 0 && !dismissed.has(row.id)) return false;
+    const edited = next.get(row.id);
+    return !edited || edited.date !== row.date || edited.amount !== row.amount || edited.account !== row.account;
   });
 }
 

@@ -1,3 +1,4 @@
+import { DRIVE_AVAILABLE, IS_BUDGET_PREVIEW } from '../utils/buildMode';
 import {
   saveStorage,
   loadStorageSync,
@@ -408,9 +409,9 @@ export function getStoredDriveAutoSync(): boolean {
   if (val !== null && val !== undefined) return val;
   if (typeof localStorage !== 'undefined') {
     const raw = localStorage.getItem(GDRIVE_AUTO_SYNC_KEY);
-    return raw === null ? true : raw === 'true';
+    return raw === null ? !IS_BUDGET_PREVIEW : raw === 'true';
   }
-  return true;
+  return !IS_BUDGET_PREVIEW;
 }
 
 export function saveStoredDriveAutoSync(enabled: boolean): void {
@@ -505,6 +506,7 @@ export function loadGisScript(): Promise<boolean> {
  * 2. Otherwise fall back to GIS initTokenClient
  */
 export async function signInWithGoogleDrive(): Promise<{ user: GoogleDriveUser | null; error: Error | null }> {
+  if (!DRIVE_AVAILABLE) return { user: null, error: new Error('Google Drive is disabled in this preview.') };
   const clientId = getStoredDriveClientId();
   if (!clientId) {
     return {
@@ -681,6 +683,7 @@ export function setRetryDelayMultiplier(val: number) {
 }
 
 export async function fetchWithAuth(url: string, options: RequestInit = {}): Promise<Response> {
+  if (!DRIVE_AVAILABLE) throw new Error('Google Drive is disabled in preview builds.');
   const maxRetries = 3;
   let attempt = 0;
 
@@ -907,6 +910,10 @@ export async function uploadBudgetToDrive(
     }
 
     if (existingFile) {
+      // A first sync may create a backup, but must not replace one discovered after checking.
+      if (!options?.forceOverwrite && options?.expectedModifiedTime === null) {
+        return { success: false, conflict: true, fileId: existingFile.id, remoteModifiedTime: existingFile.modifiedTime };
+      }
       // Optimistic Concurrency Control Check
       if (
         !options?.forceOverwrite &&

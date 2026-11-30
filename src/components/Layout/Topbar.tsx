@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { useBudgetStore, type ViewTab } from '../../store/useBudgetStore';
+import { useBudgetStore } from '../../store/useBudgetStore';
 import { useAppUpdateStatus } from '../../hooks/useAppUpdateStatus';
 import { getSyncStatusPresentation } from '../../utils/syncPresentation';
 import { 
@@ -18,6 +18,7 @@ import {
 import { executeAppRefresh } from '../../utils/appRefresh';
 import { requestAppConfirm, showAppNotice } from '../Common/UndoToast';
 import { Modal } from '../Common/Modal';
+import { workspaceViews } from './workspaceViews';
 
 interface TopbarProps {
   onOpenEntryModal: (type: 'expense' | 'income') => void;
@@ -25,25 +26,16 @@ interface TopbarProps {
   onOpenDataTools: () => void;
   onOpenDriveSync: () => void;
   onOpenCommandPalette?: () => void;
+  appearanceOpen: boolean;
+  setAppearanceOpen: (open: boolean) => void;
 }
-
-const tabTitles: Record<ViewTab, string> = {
-  dashboard: 'Dashboard',
-  deficits: 'Deficits',
-  cashflow: 'Cash Flow',
-  history: 'History',
-  accounts: 'Accounts',
-  storage: 'Storage',
-  jobs: 'Jobs',
-  rates: 'Rates',
-};
 
 export const Topbar: React.FC<TopbarProps> = ({
   onOpenEntryModal,
   onOpenLoanModal,
   onOpenDataTools,
   onOpenDriveSync,
-  onOpenCommandPalette,
+  onOpenCommandPalette, appearanceOpen, setAppearanceOpen,
 }) => {
   const {
     theme,
@@ -79,7 +71,8 @@ export const Topbar: React.FC<TopbarProps> = ({
     }))
   );
   const updateStatus = useAppUpdateStatus();
-  const [appearanceOpen, setAppearanceOpen] = useState(false);
+
+  const preview = import.meta.env.VITE_BUDGET_PREVIEW === 'true';
   const {
     label: syncLabel,
     pillClass: syncPillClass,
@@ -99,17 +92,17 @@ export const Topbar: React.FC<TopbarProps> = ({
         <div className="topbar-title-group">
           <div>
             <p className="eyebrow" style={{ margin: 0, fontSize: '11px', color: 'var(--muted)', textTransform: 'uppercase' }}>
-              Personal budget
+              Budget Control
             </p>
-            <h2 id="viewTitle" style={{ margin: 0, fontSize: '1.25rem', fontWeight: 700 }}>
-              {tabTitles[activeTab]}
-            </h2>
+            <p id="viewTitle" style={{ margin: 0, fontSize: '1.25rem', fontWeight: 700 }}>
+              {workspaceViews[activeTab].title}
+            </p>
           </div>
         </div>
 
         {/* Mobile-only compact actions (single-row) */}
         <div className="top-actions-mobile">
-          <button
+          {!preview && <button
             className={`ghost-button icon-button mobile-sync-btn ${isExpired ? 'mobile-reconnect-btn' : ''}`}
             id="mobileDriveSyncBtn"
             type="button"
@@ -132,7 +125,7 @@ export const Topbar: React.FC<TopbarProps> = ({
                 border: '1.5px solid var(--surface, #1e293b)',
               }}
             />
-          </button>
+          </button>}
           {undoStack.length > 0 && (
             <button
               className="ghost-button icon-button mobile-undo-btn"
@@ -274,7 +267,7 @@ export const Topbar: React.FC<TopbarProps> = ({
               </span>
             </button>
 
-            <button
+            {!preview && <button
               className={`ghost-button ${isExpired ? 'topbar-reconnect-btn' : ''}`}
               id="gistSyncBtn"
               type="button"
@@ -292,7 +285,7 @@ export const Topbar: React.FC<TopbarProps> = ({
               >
                 {syncLabel}
               </span>
-            </button>
+            </button>}
           </div>
 
           <div className="topbar-divider" role="separator" />

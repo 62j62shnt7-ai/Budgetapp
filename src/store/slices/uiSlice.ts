@@ -2,7 +2,7 @@ import type { SliceCreator, UISlice } from './types';
 import { STORAGE_KEYS, loadStorage, saveStorage } from './common';
 
 export const createUISlice: SliceCreator<UISlice> = (set, get) => ({
-  theme: loadStorage<'dark' | 'light' | 'oled'>(STORAGE_KEYS.theme, 'dark'),
+  theme: loadStorage<'dark' | 'light' | 'oled'>(STORAGE_KEYS.theme, 'light'),
   accent: loadStorage<UISlice['accent']>(STORAGE_KEYS.accent, 'blue'),
   activeTab: 'dashboard',
   pendingNavigation: null,
@@ -33,6 +33,9 @@ export const createUISlice: SliceCreator<UISlice> = (set, get) => ({
 
   setAccent: (accent) => {
     saveStorage(STORAGE_KEYS.accent, accent);
+    // The boot HTML needs this same preference before IndexedDB is available.
+    try { if(typeof localStorage!=='undefined') localStorage.setItem(STORAGE_KEYS.accent,JSON.stringify(accent)); }
+    catch { /* The IndexedDB copy remains available on boot. */ }
     if (typeof document !== 'undefined') {
       document.documentElement.setAttribute('data-accent', accent);
     }

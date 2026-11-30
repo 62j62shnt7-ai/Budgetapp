@@ -121,10 +121,21 @@ export interface SalaryPayment {
   amount: number;
 }
 
+export interface AccountTransferRecord {
+  id: string;
+  from: string;
+  to: string;
+  amount: number;
+  recordedAt: string;
+  note?: string;
+  reversalOf?: string;
+}
+
 export interface AccountBalance {
   name: string;
   balance: number;
   maturityDay: number;
+  transfers?: AccountTransferRecord[];
 }
 
 export interface CurrencyRate {
@@ -355,7 +366,9 @@ export type ViewTab =
   | 'accounts'
   | 'storage'
   | 'jobs'
-  | 'rates';
+  | 'rates'
+  | 'cards'
+  | 'tools';
 
 export interface NavigationIntent {
   tab: ViewTab;

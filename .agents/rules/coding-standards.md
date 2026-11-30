@@ -5,6 +5,8 @@ globs: "**/*"
 
 # Budget Control v2 — Strict Development Rules
 
+For current Daily architecture and release checks, see [AGENTS.md](../../AGENTS.md). Use synthetic test data only; never commit personal backups.
+
 1. **Deterministic Engine Separation**:
    - `src/engine/` is strictly pure math. Never import React, DOM, or UI packages here.
    - Any financial logic modification MUST be validated against `test/verifyMath.mjs` by running `npm test`.

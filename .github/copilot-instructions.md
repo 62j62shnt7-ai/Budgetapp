@@ -1,5 +1,7 @@
 # Copilot Agent Instructions — Budget Control
 
+For current Daily architecture and release checks, see [AGENTS.md](../AGENTS.md). Use synthetic test data only; never commit personal backups.
+
 ## 1. Token Budgeting & TPM Quota Rule (< 2M TPM)
 The workspace has an operational token ceiling. Agents working in this repository must keep token throughput strictly under 2M TPM:
 - **Never dump whole large files into context:** For files over 150 lines or 10KB, always use targeted `grep` or narrow, bounded `view_range` line reads.

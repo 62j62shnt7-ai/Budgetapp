@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore } from '../../store/useBudgetStore';
+import { changesRecordedInstallment } from '../../engine/salaryAndInstallments';
+import { confirmStorageWrites, retryFailedStorageWrites } from '../../utils/storageAdapter';
 import { DateUtils } from '../../engine/dateUtils';
 import type { Installment } from '../../types';
 import { X } from 'lucide-react';
@@ -28,11 +30,23 @@ export const InstallmentModal: React.FC<InstallmentModalProps> = ({ isOpen, inst
   const [day, setDay] = useState<number>(30);
   const [startMonth, setStartMonth] = useState<string>(DateUtils.currentYearMonth());
   const [months, setMonths] = useState<number>(12);
+  const [error, setError] = useState('');
+  const [status,setStatus]=useState<'idle'|'saving'|'retry'>('idle');
+  const locked=useRef(false);
+  const close=()=>{if(!locked.current&&status==='idle')onClose();};
+  const persist=async(retry=false)=>{
+    if(locked.current)return;
+    locked.current=true;setStatus('saving');
+    try {await (retry?retryFailedStorageWrites():confirmStorageWrites());setStatus('idle');onClose();}
+    catch {setStatus('retry');setError('Changes are on screen but not saved. Retry saving without creating another installment.');}
+    finally {locked.current=false;}
+  };
 
   const [prevEditKey, setPrevEditKey] = useState<string>('');
   const currentEditKey = `${isOpen}-${installmentToEdit?.id || 'new'}`;
   if (currentEditKey !== prevEditKey) {
     setPrevEditKey(currentEditKey);
+    setError('');
     if (installmentToEdit) {
       setName(installmentToEdit.name || '');
       setTag(installmentToEdit.tag || 'Installment');
@@ -41,7 +55,7 @@ export const InstallmentModal: React.FC<InstallmentModalProps> = ({ isOpen, inst
       setFrequency(Number(installmentToEdit.frequency) || 1);
       setDay(Number(installmentToEdit.day) || 30);
       setStartMonth(installmentToEdit.startMonth || DateUtils.currentYearMonth());
-      setMonths(Number(installmentToEdit.remainingMonths) || Number(installmentToEdit.totalMonths) || 12);
+      setMonths(Number(installmentToEdit.totalMonths ?? installmentToEdit.remainingMonths) || 12);
     } else {
       setName('');
       setTag('Installment');
@@ -58,11 +72,22 @@ export const InstallmentModal: React.FC<InstallmentModalProps> = ({ isOpen, inst
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if(locked.current||status!=='idle')return;
+    setError('');
     const amt = Number(amount);
     if (!name.trim() || !amt || amt <= 0) return;
 
     if (installmentToEdit) {
-      const origTotal = installmentToEdit.totalMonths ?? installmentToEdit.remainingMonths ?? months;
+      const state = useBudgetStore.getState();
+      const current = state.installments.find(i=>i.id===installmentToEdit.id);
+      if(!current||current!==installmentToEdit){setError('This installment changed. Close and reopen it before saving.');return;}
+      const proposed = { ...current, account: account.trim().toLowerCase() || 'hsbc', amount: amt, frequency, day: Number(day) || 30,
+        startMonth, totalMonths: months, remainingMonths: months };
+      if (changesRecordedInstallment(current, proposed, state.entryActuals,
+        [...state.entries, ...state.archivedEntries], state.deletedForecasts)) {
+        setError('This would change an installment with recorded activity. Keep its date, amount and account, or create a separate plan for future payments.');
+        return;
+      }
       updateInstallment(installmentToEdit.id, {
         name: name.trim(),
         tag: tag.trim() || 'Installment',
@@ -70,7 +95,7 @@ export const InstallmentModal: React.FC<InstallmentModalProps> = ({ isOpen, inst
         amount: amt,
         frequency,
         day: Number(day) || 30,
-        totalMonths: Math.max(origTotal, months),
+        totalMonths: months,
         remainingMonths: months,
         startMonth,
       });
@@ -88,7 +113,7 @@ export const InstallmentModal: React.FC<InstallmentModalProps> = ({ isOpen, inst
       });
     }
 
-    onClose();
+    void persist();
   };
 
   const accountKeys = Object.keys(accounts || {}).sort((a, b) => (a === 'hsbc' ? -1 : b === 'hsbc' ? 1 : 0));
@@ -97,13 +122,13 @@ export const InstallmentModal: React.FC<InstallmentModalProps> = ({ isOpen, inst
     <dialog
       open
       className="native-dialog"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+      onClick={(e) => e.target === e.currentTarget && close()}
       style={{ display: 'block', zIndex: 1000, maxWidth: '580px', width: 'min(580px, 94vw)' }}
     >
       <form onSubmit={handleSubmit} className="entry-form" id="installmentForm">
         <div className="dialog-heading">
           <h3>{installmentToEdit ? 'Edit installment' : 'Add installment'}</h3>
-          <button className="icon-button close-dialog-btn" type="button" aria-label="Close" onClick={onClose}>
+          <button className="icon-button close-dialog-btn" type="button" aria-label="Close" onClick={close}>
             <X size={16} />
           </button>
         </div>
@@ -207,13 +232,14 @@ export const InstallmentModal: React.FC<InstallmentModalProps> = ({ isOpen, inst
             />
           </label>
         </div>
+        {error && <p role="alert">{error}</p>}
         <div className="dialog-actions" style={{ marginTop: '16px' }}>
-          <button className="ghost-button" type="button" onClick={onClose}>
+          <button className="ghost-button" type="button" onClick={close}>
             Cancel
           </button>
-          <button className="primary-button" type="submit">
-            {installmentToEdit ? 'Save changes' : 'Save installment'}
-          </button>
+          {status==='retry'?<button type="button" className="primary-button" onClick={()=>void persist(true)}>Retry saving</button>
+            :status==='saving'?<span role="status">Saving installment…</span>
+            :<button className="primary-button" type="submit">{installmentToEdit ? 'Save changes' : 'Save installment'}</button>}
         </div>
       </form>
     </dialog>
