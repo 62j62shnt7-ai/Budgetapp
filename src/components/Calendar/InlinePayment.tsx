@@ -60,7 +60,7 @@ export function InlinePayment({entry,onClose,initialAmount}:{entry:CashEntry;onC
      // A virtual installment needs a stable stored row for each posted draw and its funding.
      state.updateEntry(entry.id,saved?{keepOngoing:true}:{...entry,keepOngoing:true});
     }
-    state.recordActual(entry.id,total,date,{account,tag:entry.tag});
+    state.recordActual(entry.id,total,date,{account,tag:entry.tag,bankDebitRecorded:Boolean(funding)});
     if(useFee)state.recordInstaPayDeduction({entryId:entry.id,principalAmount:principal,accountKey:account,date,tag:entry.tag});
     else if(funding)state.updateAccountBalance(account,round(funding.balance-debit));
     state.updateEntry(entry.id,{account,isClosed:closed,...(!isStatement(entry)?{keepOngoing:!closed}:{})});

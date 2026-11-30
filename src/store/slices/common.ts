@@ -484,7 +484,7 @@ export function upgradeLoadedEntries(rawEntries: CashEntry[]): CashEntry[] {
     // dates, account, tag, note, fee and Home allocation across a reload.
     const draw = nextDraws?.length === 1 ? nextDraws[0] : undefined;
     const hasHistoricalDetail = draw && (draw.id || draw.note || draw.paidFromHome ||
-      draw.paymentMethod || draw.instapayFeeAmount !== undefined ||
+      draw.paymentMethod || draw.instapayFeeAmount !== undefined || draw.bankDebitRecorded !== undefined ||
       draw.account && draw.account !== entry.account || draw.tag && draw.tag !== entry.tag ||
       draw.date && draw.date !== (entry.actualDate || entry.date));
     if (draw && !isLoan && !hasHistoricalDetail) nextDraws = undefined;

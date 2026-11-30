@@ -2,6 +2,7 @@ import type { StateCreator } from 'zustand';
 import type {
   AccountBalance,
   CashEntry,
+  EntryDraw,
   Installment,
   JobItem,
   RatesData,
@@ -90,7 +91,7 @@ export interface EntriesSlice {
     entryId: string,
     amount: number,
     date?: string,
-    drawMeta?: { note?: string; tag?: string; account?: string }
+    drawMeta?: { note?: string; tag?: string; account?: string; bankDebitRecorded?: boolean }
   ) => void;
   clearActual: (
     entryId: string,
@@ -104,6 +105,10 @@ export interface EntriesSlice {
     entryId: string,
     drawIndex: number,
     draw: { date: string; amount: number; note?: string; tag?: string; account?: string }
+  ) => void;
+  correctHistoryPayment: (
+    entryId: string, index: number, expected: EntryDraw, amount: number, date: string,
+    originalFunding?: 'debited' | 'record-only'
   ) => void;
   deleteDraw: (
     entryId: string,

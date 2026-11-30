@@ -82,4 +82,34 @@ try{
  assert.match(await inspector.innerText(),/HSBC CREDIT/);
  assert.deepEqual(await t.snap(),original);
  console.log('Account, category and tag variants each share one option, match recorded payments, and leave saved transactions unchanged.');
-}finally{await t.close();await browser.close();}
+}finally{await t.close();}
+
+const h=await setup(390);
+try{
+ const expense={id:'payment-edit',date:'2026-11-01',category:'Repair payment test',type:'expense',account:'bank',amount:100,
+   isClosed:true,actualAmount:100,actualDate:'2026-11-21',draws:[
+     {id:'draw-1',date:'2026-11-11',account:'bank',amount:30,bankDebitRecorded:true},
+     {id:'draw-2',date:'2026-11-21',account:'none',amount:70,bankDebitRecorded:false},
+   ]};
+ await h.restore({data:{cashEntries:[expense],entryActuals:{'payment-edit':100},
+   entryActualDates:{'payment-edit':'2026-11-21'},accountBalances:{bank:{name:'Test bank',balance:500,maturityDay:15}}}});
+ await h.go('history');
+ await h.p.getByRole('button',{name:/Repair payment test/}).click();
+ const inspector=h.p.locator('#ledger-inspector');
+ await inspector.getByRole('checkbox',{name:'Admin actions'}).check();
+ await inspector.getByText('Payment breakdown',{exact:true}).click();
+ await inspector.getByRole('button',{name:/Edit payment 1/}).click();
+ const edit=h.p.getByRole('dialog',{name:'Edit partial payment'});
+ await edit.getByLabel('Payment amount (EGP)',{exact:true}).fill('20.15');
+ await edit.getByLabel('Payment date',{exact:true}).fill('2026-11-22');
+ await edit.getByRole('button',{name:'Save changes'}).click();
+ await edit.waitFor({state:'hidden'});
+ const saved=await h.snap();
+ const row=saved.cashEntries.find(e=>e.id===expense.id);
+ assert.equal(row.actualAmount,90.15);
+ assert.equal(row.actualDate,'2026-11-22');
+ assert.equal(row.isClosed,false);
+ assert.deepEqual(row.draws.map(d=>d.amount),[20.15,70]);
+ assert.equal(saved.accountBalances.bank.balance,509.85);
+ console.log('History payment can be corrected from the mobile inspector without editing the sibling payment.');
+}finally{await h.close();await browser.close();}

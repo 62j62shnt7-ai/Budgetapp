@@ -8,9 +8,10 @@ import type {
 } from '../../types';
 import { DateUtils } from '../../engine/dateUtils';
 import { inferTag } from '../../engine/tags';
-import { isOngoingEntry, isLoanInflow } from '../../engine/forecast';
+import { getEntryActualAmount, isOngoingEntry, isLoanInflow } from '../../engine/forecast';
 import { calculateJobFinancials } from '../../engine/jobs';
 import { calculateInstaPayFee } from '../../engine/instapayFees';
+import { correctPartialPayment, paymentCents } from '../../engine/paymentCorrection';
 import { getHomePlanAmount, isHomeExpense } from '../../engine/homeAllocations';
 import {
   isLumpCreditDueForAccount,
@@ -38,7 +39,8 @@ import {
 import type { SliceCreator, EntriesSlice } from './types';
 
 const drawBankDeduction = (draw: EntryDraw): number =>
-  Math.round(((Number(draw.amount) || 0) + (Number(draw.instapayFeeAmount) || 0)) * 100) / 100;
+  draw.bankDebitRecorded === false ? 0 :
+    Math.round(((Number(draw.amount) || 0) + (Number(draw.instapayFeeAmount) || 0)) * 100) / 100;
 
 const reduceDrawPrincipal = (draw: EntryDraw, amount: number): EntryDraw => {
   const oldAmount = Math.max(0, Number(draw.amount) || 0);
@@ -582,6 +584,7 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
               tag: drawMeta?.tag || existingOverride.tag || 'Credit',
               account: drawMeta?.account || existingOverride.account || settlementAcc,
               note: drawMeta?.note,
+              ...(drawMeta?.bankDebitRecorded !== undefined ? { bankDebitRecorded: drawMeta.bankDebitRecorded } : {}),
             });
           }
         } else if (amount < prevActual) {
@@ -658,6 +661,7 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
                 tag: drawMeta?.tag || entry.tag || '',
                 account: drawMeta?.account || entry.account || 'hsbc',
                 note: drawMeta?.note,
+                ...(drawMeta?.bankDebitRecorded !== undefined ? { bankDebitRecorded: drawMeta.bankDebitRecorded } : {}),
               });
             }
           } else if (amount < prevActual) {
@@ -735,6 +739,7 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
                   tag: drawMeta?.tag || entry.tag || '',
                   account: drawMeta?.account || entry.account || 'hsbc',
                   note: drawMeta?.note,
+                  ...(drawMeta?.bankDebitRecorded !== undefined ? { bankDebitRecorded: drawMeta.bankDebitRecorded } : {}),
                 });
               }
             } else if (amount < prevActual) {
@@ -1254,6 +1259,39 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
       saveStorage(STORAGE_KEYS.entryActualDates, dates);
       set({ entryActuals: actuals, entryActualDates: dates });
       get().settleJobForecastPayment(entryId, totalAmount, false);
+      scheduleAutoDriveSync(get);
+    });
+  },
+
+  correctHistoryPayment: (entryId, index, expected, amount, date, originalFunding) => {
+    const state = get();
+    if (!state.historyAdminUnlocked) throw new Error('Enable History admin actions first.');
+    const archived = !state.entries.some(e => e.id === entryId);
+    const rows = archived ? state.archivedEntries : state.entries;
+    const rowIndex = rows.findIndex(e => e.id === entryId);
+    const entry = rows[rowIndex];
+    if (!entry || entry.draws?.[index] !== expected || state.deletedForecasts.includes(entryId))
+      throw new Error('This payment changed. Close the editor and open it again.');
+    const result = correctPartialPayment(entry, index, getEntryActualAmount(entry, state.entryActuals),
+      amount, date, DateUtils.todayString(), originalFunding);
+    if (!result.changed) return;
+    const account = result.accountKey ? state.accounts[result.accountKey] : undefined;
+    if (result.debitDelta && (!account || !Number.isFinite(Number(account.balance))))
+      throw new Error('The original bank account is unavailable. You can still correct the date.');
+    const nextAccounts = result.debitDelta && result.accountKey && account
+      ? { ...state.accounts, [result.accountKey]: {
+        ...account, balance: (paymentCents(Number(account.balance)) - paymentCents(result.debitDelta)) / 100,
+      }} : state.accounts;
+    state.runTransaction('Edit payment: ' + entry.category, () => {
+      const next = rows.map((row, i) => i === rowIndex ? result.updated : row);
+      const entryActuals = { ...state.entryActuals, [entryId]: result.updated.actualAmount };
+      const entryActualDates = { ...state.entryActualDates, [entryId]: result.updated.actualDate };
+      saveStorage(archived ? STORAGE_KEYS.archivedEntries : STORAGE_KEYS.entries, next);
+      saveStorage(STORAGE_KEYS.entryActuals, entryActuals);
+      saveStorage(STORAGE_KEYS.entryActualDates, entryActualDates);
+      if (nextAccounts !== state.accounts) saveStorage(STORAGE_KEYS.accounts, nextAccounts);
+      set({ ...(archived ? { archivedEntries: next } : { entries: next }),
+        entryActuals, entryActualDates, accounts: nextAccounts });
       scheduleAutoDriveSync(get);
     });
   },

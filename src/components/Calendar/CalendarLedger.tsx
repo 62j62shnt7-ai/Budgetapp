@@ -15,6 +15,8 @@ import { AffectedRecordsModal } from '../Modals/AffectedRecordsModal';
 import type { CashEntry, EntryDraw } from '../../types';
 import { Action, Empty, Item, Sheet, amountTone, displayAccountName, money, monthName, shortDate } from './CalendarPrimitives';
 import { InlinePayment, supportsInlinePayment } from './InlinePayment';
+import { canCorrectPartialPayment } from '../../engine/paymentCorrection';
+import { EditHistoryPayment, type HistoryPaymentTarget } from './EditHistoryPayment';
 import type { CalendarMoney } from './CalendarRunway';
 
 const reportNumber = new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -83,6 +85,7 @@ export function CalendarLedger({model, posted, onEdit, onAdd, onPlan}:{
  const [q,setQ]=useState(''),[month,setMonth]=useState(''),[category,setCategory]=useState(''),[account,setAccount]=useState(''),[tag,setTag]=useState(''),[type,setType]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[open,setOpen]=useState(false),[limit,setLimit]=useState(60),[highlight,setHighlight]=useState(''),[selected,setSelected]=useState(''),[localAdmin,setLocalAdmin]=useState(false),[groupBy,setGroupBy]=useState<'category'|'tag'>('category'),[analytics,setAnalytics]=useState(false);
  const [home,setHome]=useState<{entry:CashEntry;drawIndex?:number;amount:string}|null>(null);
  const [payment,setPayment]=useState<{entry:CashEntry;row:CashEntry}|null>(null);
+ const [historyPayment,setHistoryPayment]=useState<HistoryPaymentTarget|null>(null);
  const [tagNotice,setTagNotice]=useState('');
  const [homeError,setHomeError]=useState('');
  const [remove,setRemove]=useState<{entry:CashEntry;kind:'delete'|'clear'}|null>(null);
@@ -336,7 +339,15 @@ export function CalendarLedger({model, posted, onEdit, onAdd, onPlan}:{
       <Item label="Recorded actual" amount={money(getEntryActualAmount(getOriginal(chosen),actuals))}/>
       {!posted&&<Item label="Projected cash after entry" amount={model.balanceAfter.has(chosen.id)?money(model.balanceAfter.get(chosen.id)!):'—'}/>}
       {chosen.note&&<p className="cal-note">{chosen.note}</p>}
-      {(getOriginal(chosen).draws?.length??0)>0&&<details className="cal-details"><summary>Payment breakdown</summary>{getOriginal(chosen).draws?.map((d,i)=><Item key={i} label={shortDate(d.date)} sub={[displayAccountName(d.account),d.tag,d.note,d.instapayFeeAmount?`Fee ${money(d.instapayFeeAmount)}`:''].filter(Boolean).join(' · ')} amount={money(d.amount)}/>)}</details>}
+      {original && Boolean(original.draws?.length) && <details className="cal-details">
+        <summary>Payment breakdown</summary>
+        {posted && !admin && original.draws?.some(draw=>canCorrectPartialPayment(original,draw)) && <p className="cal-note">Enable Admin actions below to edit a partial payment.</p>}
+        {original.draws?.map((d,i)=><div key={d.id??i} className="cal-transfer-line">
+          <Item label={shortDate(d.date)} sub={[displayAccountName(d.account),d.tag,d.note,d.instapayFeeAmount?`Fee ${money(d.instapayFeeAmount)}`:''].filter(Boolean).join(' · ')} amount={money(d.amount)}/>
+          {posted&&admin&&canCorrectPartialPayment(original,d)&&<button type="button" className="cal-button"
+            aria-label={'Edit payment '+(i+1)+' on '+shortDate(d.date)} onClick={()=>setHistoryPayment({entry:original,draw:d,index:i})}>Edit</button>}
+        </div>)}
+      </details>}
       {posted&&homeParts.length>0&&<details className="cal-details"><summary>Home expense funding</summary>
         {homeParts.map((part,i)=>{const funded=homeIndex.payments.get(homePaymentKey(original!.id,part.drawIndex))?.amount??0;return <div key={i} className="cal-transfer-line"><Item label={shortDate(part.date)} sub="Allocated from Home" amount={money(funded)}/>{admin&&<Action onClick={()=>{setHome({entry:original!,drawIndex:part.drawIndex,amount:String(funded)});setHomeError('');}}>Edit allocation</Action>}</div>;})}
         {home&&<form className="cal-form" onSubmit={e=>{e.preventDefault();saveHome();}}><label>Amount from Home (EGP)<input type="number" min="0" step=".01" required value={home.amount} onChange={e=>setHome({...home,amount:e.target.value})}/></label><button type="submit" className="cal-button cal-primary">Save allocation</button><Action onClick={()=>setHome(null)}>Cancel</Action></form>}
@@ -366,5 +377,5 @@ export function CalendarLedger({model, posted, onEdit, onAdd, onPlan}:{
    <label className="cal-check"><input type="checkbox" checked={posted?admin:localAdmin} onChange={e=>{if(posted){useBudgetStore.setState({historyAdminUnlocked:e.target.checked});saveStorage('budget-control-history-admin-unlocked',e.target.checked);}else setLocalAdmin(e.target.checked);}}/> Admin actions</label>
   </Sheet>
  </aside>
- </div>{deletion()}</>;
+ </div>{deletion()}{historyPayment&&<EditHistoryPayment target={historyPayment} onClose={()=>setHistoryPayment(null)}/>}</>;
 }

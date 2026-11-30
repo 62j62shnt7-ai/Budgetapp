@@ -19,6 +19,10 @@ Budget Control is a local-first personal budget and liquidity forecasting app. D
 
 On phones, the main tabs and quick expense action sit at the bottom. Use the top-bar **Refresh app** button to reload or apply a waiting update without clearing saved budget data or the offline cache. Account, category and tag filters ignore capitalization. Undo/Redo counters and the Drive status are available in the workspace header. Values marked as projections are not recorded transactions.
 
+### Correct a partial payment
+
+In **Activity (History)**, select the posted entry, turn on **Admin actions**, then open **Payment breakdown** and choose **Edit** next to the payment. Change its amount or date without replacing the other payments. Budget updates the recorded total and adjusts the original bank balance by only the difference when the original debit is known. For older payments, confirm the original funding before changing the amount. Date corrections don’t move cash. Use **Undo** to reverse the edit. Card settlements, foreign currency, Home-funded payments and other linked workflows keep their existing controls.
+
 ### Keyboard shortcuts
 
 Use **Ctrl/⌘ + K** for commands, **E** for an expense, **I** for income, **L** for a bridge loan and **T** for an account transfer. **/** focuses ledger search when available; **Esc** closes the active dialog.

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "test": "node --import tsx test/verifyMath.mjs && node --import tsx test/testTooltipPosition.mjs && node --import tsx test/testMigrationSafety.mjs && node --import tsx test/testBackupRoundTrip.mjs && node --import tsx test/testAffectedModalOnly.mjs && node --import tsx test/testUndoRedo.mjs && node --import tsx test/testLoanScaling.mjs && node --import tsx test/testStorageAdapter.mjs && node --import tsx test/testSyncEngine.mjs && node --import tsx test/testInstaPayFees.mjs && node --import tsx test/testHomeAllocations.mjs && node --import tsx test/testFunctionalStabilization.mjs && node --import tsx test/testReleaseSafety.mjs",
+    "test": "node --import tsx test/verifyMath.mjs && node --import tsx test/testTooltipPosition.mjs && node --import tsx test/testMigrationSafety.mjs && node --import tsx test/testBackupRoundTrip.mjs && node --import tsx test/testAffectedModalOnly.mjs && node --import tsx test/testUndoRedo.mjs && node --import tsx test/testLoanScaling.mjs && node --import tsx test/testStorageAdapter.mjs && node --import tsx test/testSyncEngine.mjs && node --import tsx test/testInstaPayFees.mjs && node --import tsx test/testHomeAllocations.mjs && node --import tsx test/testFunctionalStabilization.mjs && node --import tsx test/testReleaseSafety.mjs && node --import tsx test/testHistoryPaymentCorrection.mjs",
     "test:ui": "node test/release/mobile-pages.browser.mjs && node test/release/account-filter-case.browser.mjs",
     "test:forecast-tooltip": "node test/testForecastTooltip.mjs",
     "test:instapay-ui": "node test/testInstaPayFeesModal.mjs",
