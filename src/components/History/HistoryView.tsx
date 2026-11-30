@@ -1,3 +1,4 @@
+import { Pencil } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore } from '../../store/useBudgetStore';
@@ -989,6 +990,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onEditEntry }) => {
               <button
                 className="ghost-button history-admin-toggle-btn"
                 type="button"
+                aria-pressed={isAdminUnlocked}
                 onClick={() => setIsAdminUnlocked(!isAdminUnlocked)}
               >
                 {isAdminUnlocked ? <Unlock size={14} color="var(--amber)" /> : <Lock size={14} />}
@@ -1111,19 +1113,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onEditEntry }) => {
                               if (!isAdminUnlocked || !onEditEntry) return;
                               const target = event.target as HTMLElement;
                               if (target.closest('button, input, select, textarea, a')) return;
-                            onEditEntry(entry);
-                          }}
-                          onKeyDown={(event) => {
-                            if (!isAdminUnlocked || !onEditEntry || (event.key !== 'Enter' && event.key !== ' ')) return;
-                            event.preventDefault();
-                            onEditEntry(entry);
-                          }}
-                          tabIndex={isAdminUnlocked && onEditEntry ? 0 : undefined}
-                          role={isAdminUnlocked && onEditEntry ? 'button' : undefined}
-                          title={isAdminUnlocked && onEditEntry ? 'Click to edit this entry' : undefined}
-                        >
+                              onEditEntry(entry);
+                            }}
+                            title={isAdminUnlocked && onEditEntry ? 'Click to edit this entry' : undefined}
+                          >
                           <td className="cell-date">
-                            <strong>{DateUtils.formatDisplayDate(actDate)}</strong>
+                            {isAdminUnlocked && onEditEntry ? (
+                              <button type="button" className="workspace-edit-row" aria-label={`Edit ${entry.category} on ${DateUtils.formatDisplayDate(actDate)}`} onClick={() => onEditEntry(entry)}>
+                                <span>{DateUtils.formatDisplayDate(actDate)}</span><Pencil size={12} aria-hidden="true" />
+                              </button>
+                            ) : <strong>{DateUtils.formatDisplayDate(actDate)}</strong>}
                             {showPaymentBreakdown && (
                               <button
                                 type="button"

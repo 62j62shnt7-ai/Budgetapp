@@ -1,5 +1,7 @@
 # Budget App UI Migration Phase 1 Implementation Plan
 
+> Historical design or implementation record. For the shipped Daily workspace and current checks, see the [release checklist](../../calendar-migration-checklist.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Apply the approved Site demo visual language to the existing Budget Control shared shell and Dashboard while preserving all existing behavior and content.

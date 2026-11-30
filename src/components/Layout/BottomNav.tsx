@@ -2,7 +2,7 @@ import React from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore } from '../../store/useBudgetStore';
 import { getSyncStatusPresentation } from '../../utils/syncPresentation';
-import { LayoutDashboard, TrendingUp, Landmark, MoreHorizontal, Plus } from 'lucide-react';
+import { LayoutDashboard, TrendingUp, CreditCard, MoreHorizontal, Plus } from 'lucide-react';
 
 interface BottomNavProps {
   onOpenMobileMenu: () => void;
@@ -78,19 +78,19 @@ export const BottomNav: React.FC<BottomNavProps> = ({ onOpenMobileMenu, onOpenQu
 
       <button
         type="button"
-        className={`bottom-nav-item ${activeTab === 'accounts' ? 'active' : ''}`}
-        onClick={() => setActiveTab('accounts')}
-        aria-current={activeTab === 'accounts' ? 'page' : undefined}
+        className={`bottom-nav-item ${activeTab === 'cards' ? 'active' : ''}`}
+        onClick={() => setActiveTab('cards')}
+        aria-current={activeTab === 'cards' ? 'page' : undefined}
       >
         <div className="bottom-nav-icon">
-          <Landmark size={19} />
+          <CreditCard size={19} />
         </div>
-        <span className="bottom-nav-label">Accounts</span>
+        <span className="bottom-nav-label">Cards</span>
       </button>
 
       <button
         type="button"
-        className={`bottom-nav-item ${['deficits', 'history', 'storage', 'jobs', 'rates'].includes(activeTab) ? 'active' : ''}`}
+        className={`bottom-nav-item ${['deficits', 'history', 'storage', 'jobs', 'rates', 'accounts', 'tools'].includes(activeTab) ? 'active' : ''}`}
         onClick={onOpenMobileMenu}
         aria-label="More views"
       >

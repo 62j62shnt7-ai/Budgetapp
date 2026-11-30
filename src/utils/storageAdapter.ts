@@ -5,7 +5,7 @@
  * by IndexedDB (idb-keyval) with an internal in-memory cache for synchronous reads.
  * Completely replaces localStorage across the application.
  */
-import { get, set, del, getMany, setMany, clear, entries as idbEntries } from 'idb-keyval';
+import { get, set, del, getMany, setMany, clear, createStore, entries as idbEntries } from 'idb-keyval';
 import type { UndoableAction } from '../types';
 
 export const isIndexedDBAvailable =
@@ -15,6 +15,33 @@ export const isIndexedDBAvailable =
 
 const MIGRATED_FLAG_KEY = 'budget-control-migrated-to-idb';
 const UNDO_HISTORY_KEY = 'budget-control-undo-history-v2';
+const FALLBACK_BATCH_KEY = 'budget-control-atomic-local-storage-v1';
+let budgetIdb: ReturnType<typeof createStore> | undefined;
+
+function readFallbackBatch(): Record<string, unknown> {
+  const raw = localStorage.getItem(FALLBACK_BATCH_KEY);
+  if (raw === null) return {};
+  const data: unknown = JSON.parse(raw);
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid local budget storage.');
+  return data as Record<string, unknown>;
+}
+
+async function writeIndexedBatch(values: Array<[string, unknown]>): Promise<void> {
+  budgetIdb ??= createStore('keyval-store', 'keyval');
+  await budgetIdb('readwrite', (store) => {
+    const transaction = store.transaction;
+    return new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error ?? new Error('Budget transaction aborted.'));
+      try {
+        for (const [key, value] of values) store.put(value, key);
+      } catch (error) {
+        transaction.abort();
+        reject(error);
+      }
+    });
+  });
+}
 
 // In-memory synchronous cache populated on startup & updated on every write
 const memoryStore = new Map<string, unknown>();
@@ -62,8 +89,8 @@ export function onStorageChange(callback: (key: string, data?: unknown) => void)
  * Synchronous read from the in-memory cache with fallback.
  */
 export function loadStorageSync<T>(key: string, fallback: T): T {
-  if (memoryStore.has(key)) {
-    const val = memoryStore.get(key);
+  if (stagedWrites?.has(key) || memoryStore.has(key)) {
+    const val = stagedWrites?.has(key) ? stagedWrites.get(key) : memoryStore.get(key);
     if (val !== undefined && val !== null) {
       if (Array.isArray(fallback) && !Array.isArray(val)) return fallback;
       if (typeof fallback === 'string' && typeof val !== 'string') return fallback;
@@ -104,6 +131,24 @@ export async function loadStorageAsync<T>(key: string, fallback: T): Promise<T> 
  * Asynchronous, non-blocking write to IndexedDB & memoryStore.
  */
 const pendingWrites = new Set<Promise<void>>();
+let writeQueue = Promise.resolve();
+let stagedWrites: Map<string, unknown> | null = null;
+
+// Financial store actions are synchronous. Nested actions share the outer
+// batch; IndexedDB commits the entire batch or none of it.
+export function batchStorageAction<T>(action: () => T): T {
+  if (stagedWrites) return action();
+  const staged = new Map<string, unknown>();
+  stagedWrites = staged;
+  let result: T;
+  try {
+    result = action();
+  } finally {
+    stagedWrites = null;
+  }
+  saveStorageBatch([...staged]);
+  return result;
+}
 const failedWrites = new Map<string, unknown>();
 let lastReportedPersistenceFailure = false;
 const persistenceListeners = new Set<() => void>();
@@ -114,9 +159,12 @@ export function onPersistenceChange(listener: () => void): () => void {
 }
 async function durableWrite(values: Array<[string, unknown]>): Promise<void> {
   try {
-    if (isIndexedDBAvailable) await setMany(values);
+    if (isIndexedDBAvailable) await writeIndexedBatch(values);
     else if (typeof localStorage !== 'undefined') {
-      for (const [key, value] of values) localStorage.setItem(key, JSON.stringify(value));
+      // One storage key keeps a multi-record commit indivisible even when
+      // IndexedDB is unavailable. Existing per-key data remains readable.
+      const next = { ...readFallbackBatch(), ...Object.fromEntries(values) };
+      localStorage.setItem(FALLBACK_BATCH_KEY, JSON.stringify(next));
     } else throw new Error('Persistent storage is unavailable');
     for (const [key] of values) failedWrites.delete(key);
   } catch (error) {
@@ -136,6 +184,17 @@ export async function flushStorageWrites(): Promise<void> {
   while (pendingWrites.size) await Promise.allSettled(pendingWrites);
   if (failedWrites.size) throw new Error('Budget changes have not been saved to this device');
 }
+/** Confirm a user-initiated change only after it has been written to this device. */
+export async function confirmStorageWrites(): Promise<void> {
+  const warnWhileSaving = (event: BeforeUnloadEvent) => {
+    if (!pendingWrites.size) return;
+    event.preventDefault();
+    event.returnValue = true;
+  };
+  window.addEventListener('beforeunload', warnWhileSaving);
+  try { await flushStorageWrites(); }
+  finally { window.removeEventListener('beforeunload', warnWhileSaving); }
+}
 export async function retryFailedStorageWrites(): Promise<void> {
   await saveStorageBatchAsync([...failedWrites.keys()].map(key => [key, memoryStore.get(key)]));
 }
@@ -146,16 +205,28 @@ export function saveStorage<T>(key: string, value: T): void {
   saveStorageBatch([[key, value]]);
 }
 export function saveStorageBatch(values: Array<[string, unknown]>): void {
+  if (stagedWrites) {
+    for (const [key, value] of values) stagedWrites.set(key, value);
+    return;
+  }
   void saveStorageBatchAsync(values).catch(() => { /* Exposed through persistence status and recovery. */ });
 }
 export async function saveStorageBatchAsync(values: Array<[string, unknown]>): Promise<void> {
   if (!values.length) return;
   for (const [key, value] of values) memoryStore.set(key, value);
-  const write = durableWrite(values);
+  // Serialize writes. A later write may contain values based on an optimistic
+  // failed write, so retry the failed batch and the new values together.
+  let committedKeys = values.map(([key]) => key);
+  const write = writeQueue.then(async () => {
+    const combined = new Map([...failedWrites, ...values]);
+    committedKeys = [...combined.keys()];
+    await durableWrite([...combined]);
+  });
+  writeQueue = write.catch(() => {});
   pendingWrites.add(write);
   try {
     await write;
-    notifyStorageChange('__batch__', values.map(([key]) => key));
+    notifyStorageChange('__batch__', committedKeys);
   } finally { pendingWrites.delete(write); }
 }
 
@@ -164,18 +235,19 @@ export async function saveStorageBatchAsync(values: Array<[string, unknown]>): P
  */
 export async function removeStorage(key: string): Promise<void> {
   memoryStore.delete(key);
-  failedWrites.delete(key);
-  notifyStorageChange(key);
-
-  if (isIndexedDBAvailable) {
-    try {
-      await del(key);
-    } catch (err) {
-      console.error(`[storageAdapter] del error for ${key}:`, err);
+  const removal = writeQueue.then(async () => {
+    failedWrites.delete(key);
+    if (isIndexedDBAvailable) await del(key);
+    else if (typeof localStorage !== 'undefined') {
+      const saved = readFallbackBatch();
+      delete saved[key];
+      localStorage.setItem(FALLBACK_BATCH_KEY, JSON.stringify(saved));
+      localStorage.removeItem(key);
     }
-  } else if (typeof localStorage !== 'undefined') {
-    localStorage.removeItem(key);
-  }
+    notifyStorageChange(key);
+  });
+  writeQueue = removal.catch(() => {});
+  await removal;
 }
 
 /**
@@ -199,7 +271,13 @@ export async function migrateFromLocalStorageIfNeeded(
 
     const entriesToMigrate: [IDBValidKey, unknown][] = [];
     if (typeof localStorage !== 'undefined') {
+      const fallback = readFallbackBatch();
       for (const key of Object.values(allStorageKeys)) {
+        if (Object.hasOwn(fallback, key)) {
+          entriesToMigrate.push([key, fallback[key]]);
+          memoryStore.set(key, fallback[key]);
+          continue;
+        }
         const raw = localStorage.getItem(key);
         if (raw !== null) {
           try {
@@ -229,6 +307,7 @@ export async function migrateFromLocalStorageIfNeeded(
         for (const key of Object.values(allStorageKeys)) {
           localStorage.removeItem(key);
         }
+        localStorage.removeItem(FALLBACK_BATCH_KEY);
       } catch {
         // Ignore localStorage cleanup errors in restricted environments
       }
@@ -245,7 +324,7 @@ export async function migrateFromLocalStorageIfNeeded(
  * Load all stored keys at once from IndexedDB into memoryStore and return them.
  */
 export async function loadAllFromIndexedDB(
-  keys: string[]
+  keys: string[], requireDurable = false
 ): Promise<Record<string, unknown>> {
   const result: Record<string, unknown> = {};
 
@@ -260,11 +339,22 @@ export async function loadAllFromIndexedDB(
       });
       return result;
     } catch (err) {
+      if (requireDurable) throw err;
       console.warn('[storageAdapter] loadAllFromIndexedDB failed:', err);
     }
   }
 
-  // Fallback to memoryStore
+  if (!isIndexedDBAvailable && typeof localStorage !== 'undefined') {
+    const fallback = readFallbackBatch();
+    for (const key of keys) {
+      if (Object.hasOwn(fallback, key)) {
+        result[key] = fallback[key];
+        memoryStore.set(key, fallback[key]);
+      }
+    }
+  }
+
+  // Fall back to migrated legacy values for keys without an atomic value.
   for (const k of keys) {
     if (memoryStore.has(k)) {
       result[k] = memoryStore.get(k);
@@ -287,6 +377,7 @@ const SENSITIVE_STORAGE_KEYS = new Set([
  * Excludes sensitive credentials (tokens, secrets).
  */
 export async function exportAllFromStorage(): Promise<Record<string, unknown>> {
+  await writeQueue;
   const dump: Record<string, unknown> = {};
 
   if (isIndexedDBAvailable) {
@@ -304,7 +395,23 @@ export async function exportAllFromStorage(): Promise<Record<string, unknown>> {
     }
   }
 
-  // Fallback to memoryStore
+  if (!isIndexedDBAvailable && typeof localStorage !== 'undefined') {
+    const fallback = readFallbackBatch();
+    for (const [key, value] of Object.entries(fallback)) {
+      if (!SENSITIVE_STORAGE_KEYS.has(key)) dump[key] = value;
+    }
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith('budget-control-') || key === FALLBACK_BATCH_KEY ||
+        SENSITIVE_STORAGE_KEYS.has(key) || Object.hasOwn(dump, key)) continue;
+      const raw = localStorage.getItem(key);
+      try { dump[key] = raw === null ? null : JSON.parse(raw); }
+      catch { dump[key] = raw; }
+    }
+    return dump;
+  }
+
+  // If IndexedDB could not be read, export the in-memory recovery copy.
   for (const [k, v] of memoryStore.entries()) {
     if (!SENSITIVE_STORAGE_KEYS.has(k)) {
       dump[k] = v;
@@ -313,10 +420,26 @@ export async function exportAllFromStorage(): Promise<Record<string, unknown>> {
   return dump;
 }
 
+export async function downloadRecoveryBackup(): Promise<void> {
+  const storageDump = await exportAllFromStorage();
+  const pendingEdits = Object.fromEntries([...failedWrites].filter(([key]) => !SENSITIVE_STORAGE_KEYS.has(key)));
+  const file = new Blob([JSON.stringify({
+    app: 'budget-control-recovery', exportedAt: new Date().toISOString(), storageDump, pendingEdits,
+  }, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(file);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = 'budget-control-recovery.json';
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /**
  * Emergency wipe: clears IndexedDB, memoryStore, and any legacy localStorage.
  */
 export async function clearAllStorage(): Promise<void> {
+  await writeQueue;
+  failedWrites.clear();
   memoryStore.clear();
 
   if (isIndexedDBAvailable) {
@@ -338,56 +461,24 @@ export async function clearAllStorage(): Promise<void> {
 
 export const UNDO_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
-let undoPersistTimer: ReturnType<typeof setTimeout> | null = null;
 
-/**
- * Persist Undo / Redo history to IndexedDB so it survives page reloads.
- * Updates memoryStore synchronously and debounces IndexedDB writes by 300ms.
- */
+/** Persist history in the same durable batch as its financial action. */
 export async function persistUndoHistoryToStorage(
   undoStack: UndoableAction[],
   redoStack: UndoableAction[]
 ): Promise<void> {
-  try {
-    const payload = {
-      undoStack: undoStack.slice(0, 30),
-      redoStack: redoStack.slice(0, 30),
-      savedAt: Date.now(),
-    };
-    memoryStore.set(UNDO_HISTORY_KEY, payload);
-
-    if (isIndexedDBAvailable) {
-      if (undoPersistTimer) clearTimeout(undoPersistTimer);
-      undoPersistTimer = setTimeout(() => {
-        undoPersistTimer = null;
-        set(UNDO_HISTORY_KEY, payload).catch((err) => {
-          console.warn('[storageAdapter] Failed to persist undo history:', err);
-        });
-      }, 300);
-    }
-  } catch (err) {
-    console.warn('[storageAdapter] Failed to persist undo history:', err);
-  }
+  saveStorage(UNDO_HISTORY_KEY, {
+    undoStack: undoStack.slice(0, 30),
+    redoStack: redoStack.slice(0, 30),
+    savedAt: Date.now(),
+  });
 }
 
-/**
- * Delete stored undo history permanently.
- */
+/** Delete through the same queue, so an older write cannot resurrect history. */
 export async function clearStoredUndoHistory(): Promise<void> {
-  try {
-    if (undoPersistTimer) {
-      clearTimeout(undoPersistTimer);
-      undoPersistTimer = null;
-    }
-    memoryStore.delete(UNDO_HISTORY_KEY);
-    if (isIndexedDBAvailable) {
-      await del(UNDO_HISTORY_KEY);
-    }
-  } catch (err) {
-    console.warn('[storageAdapter] Failed to clear stored undo history:', err);
-  }
+  try { await removeStorage(UNDO_HISTORY_KEY); }
+  catch (err) { console.warn('[storageAdapter] Failed to clear stored undo history:', err); }
 }
-
 /**
  * Restore Undo / Redo history from IndexedDB on startup (with 24h TTL auto-expiry).
  */
@@ -405,7 +496,7 @@ export async function restoreUndoHistoryFromStorage(): Promise<{
     if (isIndexedDBAvailable) {
       data = await get(UNDO_HISTORY_KEY);
     } else {
-      data = memoryStore.get(UNDO_HISTORY_KEY) as typeof data;
+      data = loadStorageSync(UNDO_HISTORY_KEY, null) as typeof data;
     }
 
     if (data && Array.isArray(data.undoStack)) {

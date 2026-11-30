@@ -1,0 +1,27 @@
+name: Budgetapp pull request checks
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: node test/testStabilizationBrowser.mjs
+      - run: npm run test:ui
+      - name: Check Drive settings in the isolated preview build
+        run: |
+          npx vite build --outDir dist-drive-preview
+          BUDGET_DIST="$PWD/dist-drive-preview" node test/release/drive-preview.browser.mjs
+        env:
+          VITE_BUDGET_PREVIEW: 'true'
+          VITE_BUDGET_PREVIEW_DRIVE: 'true'

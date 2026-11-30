@@ -1,3 +1,4 @@
+import { Pencil } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore } from '../../store/useBudgetStore';
@@ -1311,7 +1312,11 @@ export const CashflowView: React.FC<CashflowViewProps> = ({
                     }}
                   >
                     <td className="cell-date">
-                      <strong>{dateLabel}</strong>
+                      {onEditEntry && !isOpening ? (
+                        <button type="button" className="workspace-edit-row" aria-label={`Edit ${e.category} on ${dateLabel}`} onClick={() => onEditEntry(parentEntry)}>
+                          <span>{dateLabel}</span><Pencil size={12} aria-hidden="true" />
+                        </button>
+                      ) : <strong>{dateLabel}</strong>}
                       {isSplitSlice && (
                         <span
                           className="source-pill"

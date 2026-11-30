@@ -80,6 +80,7 @@ export interface EntriesSlice {
       deleteInstallmentPlan?: boolean;
       revertStorage?: boolean;
       storageAssetId?: string;
+      operatingAccountKey?: string;
       syncJob?: boolean;
       restoreForeignAsset?: boolean;
       adjustCreditOverride?: boolean;
@@ -93,7 +94,7 @@ export interface EntriesSlice {
   ) => void;
   clearActual: (
     entryId: string,
-    options?: { revertStorage?: boolean; storageAssetId?: string; syncJob?: boolean; keepDraws?: boolean }
+    options?: { revertStorage?: boolean; storageAssetId?: string; operatingAccountKey?: string; syncJob?: boolean; keepDraws?: boolean }
   ) => void;
   addDraw: (
     entryId: string,
@@ -107,7 +108,7 @@ export interface EntriesSlice {
   deleteDraw: (
     entryId: string,
     drawIndex: number,
-    options?: { updateCashflow?: boolean; syncJob?: boolean; revertStorage?: boolean; storageAssetId?: string }
+    options?: { updateCashflow?: boolean; syncJob?: boolean; revertStorage?: boolean; storageAssetId?: string; operatingAccountKey?: string }
   ) => void;
 
   updateSalaryPattern: (pattern: SalaryPayment[]) => void;
@@ -136,7 +137,8 @@ export interface AccountsSlice {
   creditSettlementOverrides: Record<string, CreditSettlementOverride>;
 
   updateAccountBalance: (accountKey: string, newBalance: number) => void;
-  transferAccountFunds: (fromAccountKey: string, toAccountKey: string, amount: number, note?: string) => boolean;
+  transferAccountFunds: (fromAccountKey: string, toAccountKey: string, amount: number, note?: string, reversalOf?: string) => boolean;
+  reverseAccountTransfer: (id: string) => boolean;
   updateCreditSettlementOverride: (id: string, override: { amount?: number; date?: string; note?: string }) => void;
   recalculateCreditSettlement: (id: string) => CashEntry | undefined;
 }
@@ -225,6 +227,7 @@ export interface SyncSlice {
 
   // Storage Lifecycle
   isStorageReady: boolean;
+  storageRecoveryRequired: boolean;
   initStorage: (force?: boolean) => Promise<void>;
 }
 

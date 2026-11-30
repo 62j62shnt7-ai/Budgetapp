@@ -604,6 +604,70 @@ assert.strictEqual(useBudgetStore.getState().syncConflict, rejectedConflict, 'Re
 assert.strictEqual(useBudgetStore.getState().hasUnsyncedChanges, true, 'Rejected remote import must remain dirty');
 assert.strictEqual(useBudgetStore.getState().entries, entriesBeforeRejectedImport, 'Rejected remote import must preserve local entries');
 
+// Real first-connect and rejected-read coverage using the in-memory Drive transport.
+const connectFetch=globalThis.fetch;
+const realCloudFiles=mockDrive.getFilesByPrefix('budget-data.json',budgetFolder.id);
+const rawRemote=realCloudFiles[0];
+assert.ok(rawRemote);
+for (const file of realCloudFiles) file.content=JSON.stringify(sampleData);
+const store=useBudgetStore.getState;
+assert.ok(store().importJSON(JSON.stringify({...sampleData,data:{...sampleData.data,cashEntries:[],archivedEntries:[],accountBalances:{
+ cib:{name:'CIB',balance:135.25,maturityDay:15},hsbc:{name:'HSBC',balance:0,maturityDay:30},
+}}}),{isRemoteSync:true}));
+useBudgetStore.setState({syncConflict:null,lastDriveSyncTime:null,driveSyncStatus:'idle',hasUnsyncedChanges:false});
+const localBeforeConnect=JSON.parse(store().exportJSON()).data;
+const savedRemote=rawRemote.content;
+let writesDuringConnect=0;
+globalThis.fetch=async (input,init={})=>{
+ const url=typeof input==='string'?input:input.url;
+ if (url.includes('/upload/')) writesDuringConnect++;
+ return connectFetch(input,init);
+};
+await engine.sync('connect_account_only',{reconcileOnConnect:true});
+assert.equal(store().driveSyncStatus,'conflict');
+assert.equal(store().syncConflict?.isFirstSignIn,true);
+assert.deepEqual(JSON.parse(store().exportJSON()).data,localBeforeConnect);
+assert.equal(rawRemote.content,savedRemote);
+assert.equal(writesDuringConnect,0);
+
+for(const file of realCloudFiles) file.content=JSON.stringify({unknownBudget:true});
+useBudgetStore.setState({syncConflict:null,driveSyncStatus:'idle',hasUnsyncedChanges:false});
+await engine.sync('manual_invalid_remote',{forcePull:true});
+assert.equal(store().driveSyncStatus,'error');
+assert.deepEqual(JSON.parse(store().exportJSON()).data,localBeforeConnect);
+assert.equal(writesDuringConnect,0);
+
+globalThis.fetch=async (input,init={})=>{
+ const url=typeof input==='string'?input:input.url;
+ if(url.includes('alt=media')) return new Response('Drive read forbidden',{status:403});
+ if(url.includes('/upload/')) writesDuringConnect++;
+ return connectFetch(input,init);
+};
+await engine.sync('connect_read_denied',{reconcileOnConnect:true});
+assert.equal(store().driveSyncStatus,'error');
+assert.equal(writesDuringConnect,0,'Denied reads must never fall through to a push');
+assert.deepEqual(JSON.parse(store().exportJSON()).data,localBeforeConnect);
+
+const lateFileResult=await uploadBudgetToDrive(sampleData,{expectedModifiedTime:null});
+assert.equal(lateFileResult.conflict,true,'A new sync cannot overwrite an existing file');
+assert.ok(realCloudFiles.every(f=>f.content===JSON.stringify({unknownBudget:true})));
+for(const file of realCloudFiles) file.content=savedRemote;
+
+let autoOffCalls=0;
+globalThis.fetch=async (...args)=>{autoOffCalls++;return connectFetch(...args);};
+saveStoredDriveAutoSync(false);
+await engine.flushNow();
+assert.equal(autoOffCalls,0,'Hiding the app must not sync when auto-sync is off');
+const blank={app:'budget-control',version:'2.2',data:{cashEntries:[]}};
+assert.ok(store().importJSON(JSON.stringify(blank),{isRemoteSync:true}));
+useBudgetStore.setState({syncConflict:null,driveSyncStatus:'idle',hasUnsyncedChanges:false});
+await engine.sync('connect_empty_device',{reconcileOnConnect:true});
+assert.equal(store().driveSyncStatus,'synced');
+assert.ok(store().entries.length>0,'A clearly empty device should retain the original restore-on-connect workflow');
+assert.ok(autoOffCalls>0,'An explicit connect may reconcile even with ongoing auto-sync disabled');
+saveStoredDriveAutoSync(true);
+console.log('Verified first connect, malformed download, denied read, no overwrite on create, and auto-sync off.');
+
 // Clean up mock fetch
 globalThis.fetch = originalFetch;
 

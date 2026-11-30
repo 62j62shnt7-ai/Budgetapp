@@ -260,6 +260,7 @@ export function revertStorageOrAccountBalance(
   get: () => BudgetStoreState,
   params: {
     assetId?: string;
+    operatingAccountKey?: string;
     account?: string;
     currency?: string;
     amount: number;
@@ -270,6 +271,12 @@ export function revertStorageOrAccountBalance(
 ) {
   const { assetId, account, currency = 'EGP', amount, isEgpAmount = false, fxRate, entryType = 'income' } = params;
   if (!amount || amount <= 0) return;
+  if(params.operatingAccountKey){
+    const key=params.operatingAccountKey;
+    const bank=get().accounts[key];
+    if(bank)get().updateAccountBalance(key,Math.round((bank.balance+(entryType==='expense'?amount:-amount))*100)/100);
+    return;
+  }
 
   const storageAssets = get().storageAssets;
   const currUpper = (currency || 'EGP').toUpperCase();
@@ -473,18 +480,18 @@ export function upgradeLoadedEntries(rawEntries: CashEntry[]): CashEntry[] {
       }
     }
 
-    // Strip single auto-generated 1-click draw on any regular entry;
-    // single 1-time payments should not have a draws array.
-    // Loan inflow facilities are preserved as they represent facility drawdown tranches.
-    const hasInstaPayFeeDraw = Array.isArray(nextDraws)
-      && nextDraws.some((draw) => draw.paymentMethod === 'instapay' || draw.instapayFeeAmount !== undefined);
-    if (Array.isArray(nextDraws) && nextDraws.length === 1 && !isLoan && !hasInstaPayFeeDraw) {
-      nextDraws = undefined;
-    }
+    // Compact only a redundant draw. Preserve persisted payment identity,
+    // dates, account, tag, note, fee and Home allocation across a reload.
+    const draw = nextDraws?.length === 1 ? nextDraws[0] : undefined;
+    const hasHistoricalDetail = draw && (draw.id || draw.note || draw.paidFromHome ||
+      draw.paymentMethod || draw.instapayFeeAmount !== undefined ||
+      draw.account && draw.account !== entry.account || draw.tag && draw.tag !== entry.tag ||
+      draw.date && draw.date !== (entry.actualDate || entry.date));
+    if (draw && !isLoan && !hasHistoricalDetail) nextDraws = undefined;
 
     const normCurrency = normalizeCurrencyCode(entry.currency) || 'EGP';
     const nextAmount =
-      normCurrency !== 'EGP' && entry.originalAmount !== undefined && entry.originalAmount !== null
+      normCurrency !== 'EGP' && !Number.isFinite(entry.amount) && entry.originalAmount !== undefined && entry.originalAmount !== null
         ? getEffectiveEgpAmount(entry)
         : entry.amount;
 

@@ -1,0 +1,61 @@
+import { useMemo } from 'react';
+import { CreditCard, Activity, History, Landmark, Plus, Database } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
+import { useBudgetStore } from '../../store/useBudgetStore';
+import { getCoveredCreditSettlementKeys, isCreditCardExpense } from '../../engine/creditCards';
+import { getEntryActualAmount, getEntryActualDate } from '../../engine/forecast';
+import type { CashEntry, CreditDueFundingAlert } from '../../types';
+import { cardFundingPresentation } from './cardFundingPresentation';
+import type { CalendarMoney } from './CalendarRunway';
+import { Action, Empty, Sheet, amountTone, displayAccountName, money, shortDate, whole } from './CalendarPrimitives';
+
+type TodayProps = {
+ model:CalendarMoney; due:CreditDueFundingAlert[]; upcoming?:CashEntry;
+ onEntry:(entry:CashEntry)=>void; onExpense:()=>void; onAccounts:()=>void; onCards:()=>void; onData:()=>void;
+};
+export function DailyToday({model,due,upcoming,onEntry,onExpense,onAccounts,onCards,onData}:TodayProps) {
+ return <div className="daily-today-grid">
+  <section className="daily-cash" aria-label="Today’s money">
+   <div className="daily-balance-card">
+    <p>Room to spend</p><div className="daily-balance-number"><span id="fLineSafeToSpend">{whole(Math.max(0,model.low.balance))}</span> <small>EGP</small></div>
+    <p className="daily-balance-note">{model.low.balance<0?'A projected shortfall leaves no room in this forecast.':'After planned spending and bills in the current forecast.'}</p>
+   </div>
+   <div className="daily-position">
+    <div><span>In your accounts</span><strong id="actualCashToday" data-finance-tone={model.totalCash<0?'out':undefined}>{money(model.totalCash)}</strong></div>
+    <div><span>Net worth · incl. assets</span><strong id="totalNetWorth" data-finance-tone={amountTone(model.totalCash+model.storageTotal)}>{money(model.totalCash+model.storageTotal)}</strong></div>
+   </div>
+   <div className="cal-actions daily-actions"><Action primary icon={Plus} onClick={onExpense}>Add expense</Action><Action icon={Landmark} onClick={onAccounts}>See accounts</Action>
+    {!model.totalCash&&!model.rows.length&&!model.storageTotal&&<Action icon={Database} onClick={onData}>Restore my backup</Action>}
+   </div>
+  </section>
+  <Sheet className="daily-inbox" kicker="PAYMENTS" title="Coming due">
+   {due.slice(0,3).map(item=>{const funding=cardFundingPresentation(item);return <button type="button" className="daily-row daily-due-row" key={item.entryId} onClick={()=>{
+    const row=model.creditDueEntries.find(e=>e.id===item.entryId);if(row)onEntry(row);else onCards();
+   }}><span className="daily-glyph daily-card-glyph" aria-hidden="true"><CreditCard size={17}/></span>
+    <span className="daily-row-copy"><b>{item.cardName}</b><small>{shortDate(item.settlementDate)} · {funding.due} · {item.accountName}</small>
+    <small data-finance-tone={funding.tone}>{funding.label}{item.shortfall>0?' · '+money(item.shortfall)+' short':''}</small></span><strong data-finance-tone={funding.tone}>{money(item.remainingDue)}</strong></button>;})}
+   {upcoming&&<button type="button" className="daily-row daily-due-row" onClick={()=>onEntry(upcoming)}><span className="daily-glyph" aria-hidden="true"><Activity size={17}/></span>
+    <span className="daily-row-copy"><b>{upcoming.category}</b><small>Upcoming expense · {shortDate(upcoming.date)}</small></span><strong data-finance-tone={amountTone(upcoming.amount,'out')}>{money(upcoming.amount)}</strong></button>}
+   {!due.length&&!upcoming&&<Empty>No card payment or expense is due in this forecast.</Empty>}
+   <div className="cal-actions daily-actions"><Action onClick={onCards}>View cards and funding</Action></div>
+  </Sheet>
+ </div>;
+}
+export function DailyRecent({model,onActivity,onActivityList}:{model:CalendarMoney;onActivity:(row:CashEntry)=>void;onActivityList:()=>void}) {
+ const {entries,archived,actuals,dates,deleted,overrides}=useBudgetStore(useShallow(s=>({entries:s.entries,archived:s.archivedEntries,actuals:s.entryActuals,dates:s.entryActualDates,deleted:s.deletedForecasts,overrides:s.creditSettlementOverrides})));
+ const records=useMemo(()=>{
+  const covered=getCoveredCreditSettlementKeys(entries,actuals,dates,overrides,archived), seen=new Set<string>();
+  return [...entries,...model.installmentEntries,...model.creditDueEntries.filter(row=>!covered.has(row.id.replace('credit-settlement-',''))),...archived].filter(row=>{
+   if(seen.has(row.id)||deleted.includes(row.id))return false;seen.add(row.id);return getEntryActualAmount(row,actuals)>0;
+  }).sort((a,b)=>getEntryActualDate(b,dates).localeCompare(getEntryActualDate(a,dates))).slice(0,4);
+ },[entries,archived,actuals,dates,deleted,overrides,model.installmentEntries,model.creditDueEntries]);
+ return <Sheet className="daily-recent" kicker="ACTIVITY" title="Recent entries" actions={<Action onClick={onActivityList}>View all activity</Action>}>
+  {!records.length&&<Empty>Recorded expenses and income will appear here.</Empty>}
+  <ul className="daily-activity-list">{records.map(row=><li key={row.id}><button type="button" className="daily-row" onClick={()=>onActivity(row)}>
+   <span className={'daily-glyph '+(row.type==='income'?'daily-inflow':'')} aria-hidden="true">{isCreditCardExpense(row)?<CreditCard size={16}/>:<History size={16}/>}</span>
+   <span className="daily-row-copy"><b>{row.category}</b><small>{shortDate(getEntryActualDate(row,dates))} · {isCreditCardExpense(row)?'Credit card purchase':row.account==='none'?'No bank movement':displayAccountName(row.account)}</small></span>
+   <strong data-finance-tone={row.type==='income'?'in':'out'}>{row.type==='income'?'+':'−'}{money(getEntryActualAmount(row,actuals))}</strong>
+  </button></li>)}</ul>
+  {records.length>0&&<p className="cal-note daily-recent-note">Shows recorded principal. Open an entry to see its funding and fee details.</p>}
+ </Sheet>;
+}

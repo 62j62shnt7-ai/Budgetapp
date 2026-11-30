@@ -3,10 +3,15 @@
    Network-first strategy for app shell assets, excludes external API queries.
    ========================================================================== */
 
-const CACHE_NAME = 'budget-control-v2.2';
+const CACHE_NAME = 'budget-control-dev';
+const APP_SHELL = /* build-shell */ [];
 
-self.addEventListener('install', () => {
-  self.skipWaiting();
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll(APP_SHELL.map(path => new URL(path, self.registration.scope).href));
+    await self.skipWaiting();
+  })());
 });
 
 // Allow the page (executeAppRefresh) to promote a waiting worker immediately.

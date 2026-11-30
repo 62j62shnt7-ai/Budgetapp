@@ -1,12 +1,12 @@
 {
-  "name": "Budget Control",
-  "short_name": "Budget",
+  "name": "Budget Control · Daily",
+  "short_name": "Budget Daily",
   "description": "Personal financial planning, cashflow forecasting, and multi-asset vault",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#f6f9fe",
+  "theme_color": "#f6f9fe",
   "orientation": "any",
   "icons": [
     {

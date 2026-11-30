@@ -1,9 +1,11 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore } from '../../store/useBudgetStore';
 import { DateUtils, formatMoney } from '../../engine/dateUtils';
 import { getCurrencyRateOr, formatNativeCurrency, getAccountNativeCurrency, convertAmountBetweenCurrencies, normalizeCurrencyCode } from '../../engine/currency';
 import type { CashEntry, EntryDraw, InstaPayRefund } from '../../types';
+import type { PendingFullPayment } from './EntryModal';
+import { flushStorageWrites, retryFailedStorageWrites } from '../../utils/storageAdapter';
 import { Modal } from '../Common/Modal';
 import { resolveSettlementAccountKey } from '../../engine/creditDueAlerts';
 import { calculateInstaPayFee } from '../../engine/instapayFees';
@@ -17,6 +19,7 @@ interface DeductAccountModalProps {
   entry: CashEntry | null;
   actualAmount: number;
   refunds?: InstaPayRefund[];
+  pending?: PendingFullPayment;
   onClose: () => void;
 }
 
@@ -25,6 +28,7 @@ export const DeductAccountModal: React.FC<DeductAccountModalProps> = ({
   entry,
   actualAmount,
   refunds,
+  pending,
   onClose,
 }) => {
   const {
@@ -41,7 +45,6 @@ export const DeductAccountModal: React.FC<DeductAccountModalProps> = ({
     updateAccountBalance,
     updateEntry,
     runTransaction,
-    creditSettlementOverrides,
     instapayFeeConfig,
     recordInstaPayDeduction,
     refundInstaPayPayments,
@@ -60,7 +63,6 @@ export const DeductAccountModal: React.FC<DeductAccountModalProps> = ({
       updateAccountBalance: state.updateAccountBalance,
       updateEntry: state.updateEntry,
       runTransaction: state.runTransaction,
-      creditSettlementOverrides: state.creditSettlementOverrides,
       instapayFeeConfig: state.instapayFeeConfig,
       recordInstaPayDeduction: state.recordInstaPayDeduction,
       refundInstaPayPayments: state.refundInstaPayPayments,
@@ -76,6 +78,10 @@ export const DeductAccountModal: React.FC<DeductAccountModalProps> = ({
   const [includeInstaPayFee, setIncludeInstaPayFee] = useState(false);
   const [homeAmountInput, setHomeAmountInput] = useState<string | null>(null);
 
+  const busy = useRef(false);
+  const [status, setStatus] = useState<'idle' | 'saving' | 'retry'>('idle');
+  const [paymentError, setPaymentError] = useState('');
+  const [actualDateInput, setActualDateInput] = useState('');
   const isIncome = entry?.type === 'income';
   const isInstaPayRefund = actualAmount < 0 && Boolean(refunds?.length);
   const currency = normalizeCurrencyCode(entry?.currency) || 'EGP';
@@ -198,6 +204,9 @@ export const DeductAccountModal: React.FC<DeductAccountModalProps> = ({
       setCustomEgpAmount(String(actualAmount));
       setIncludeInstaPayFee(false);
       setHomeAmountInput(null);
+      setStatus('idle');
+      setPaymentError('');
+      setActualDateInput(entry.actualDate || DateUtils.todayString());
     }
   }
 
@@ -217,9 +226,9 @@ export const DeductAccountModal: React.FC<DeductAccountModalProps> = ({
 
   const currentEntry = entries.find((row) => row.id === entry.id) ??
     archivedEntries.find((row) => row.id === entry.id) ?? entry;
-  const latestDraw = currentEntry.draws?.at(-1);
+  const latestDraw = pending ? undefined : currentEntry.draws?.at(-1);
   const paymentAmount = Math.round(actualAmount * 100) / 100;
-  const paymentDate = latestDraw?.date || entryActualDates[entry.id] || currentEntry.actualDate || currentEntry.date;
+  const paymentDate = (pending ? actualDateInput : latestDraw?.date || entryActualDates[entry.id]) || currentEntry.actualDate || currentEntry.date;
   const homePaymentDraft: EntryDraw = {
     ...latestDraw,
     date: paymentDate,
@@ -227,7 +236,7 @@ export const DeductAccountModal: React.FC<DeductAccountModalProps> = ({
     account: 'none',
     tag: tag.trim(),
   };
-  const priorPaid = Math.round((getEntryActualAmount(currentEntry, entryActuals) - paymentAmount) * 100) / 100;
+  const priorPaid = pending?.priorPaid ?? Math.round((getEntryActualAmount(currentEntry, entryActuals) - paymentAmount) * 100) / 100;
   const canSplitPayment = !isIncome && !isForeign && paymentAmount > 0 && priorPaid >= 0
     && (!latestDraw || (!latestDraw.paidFromHome && !latestDraw.paymentMethod && latestDraw.amount === paymentAmount))
     && getHomePaymentParts({ ...currentEntry, draws: [homePaymentDraft] }, entryActuals, entryActualDates).length > 0;
@@ -244,9 +253,64 @@ export const DeductAccountModal: React.FC<DeductAccountModalProps> = ({
   const validHomeAmount = Number.isFinite(homeAmount) && homeAmount > 0 && homeAmount <= maxHomeAmount &&
     Math.round(homeAmount * 100) / 100 === homeAmount && (bankPortion === 0 || Boolean(accounts[selectedAccountId]));
 
+  const getSavedEntry = () => {
+    const state = useBudgetStore.getState();
+    return state.entries.find(e => e.id === entry.id) ?? state.archivedEntries.find(e => e.id === entry.id) ?? entry;
+  };
+
+  const runPayment = async (label: string, apply: () => void, expectedDebit = 0) => {
+    if (!pending) {
+      runTransaction(label, apply);
+      onClose();
+      return;
+    }
+    if (busy.current || status !== 'idle') return;
+    if (!pending.isCurrent()) {
+      setPaymentError('This entry changed. Close and reopen the payment before saving.');
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(actualDateInput) || actualDateInput > DateUtils.todayString()) {
+      setPaymentError('Enter a payment date no later than today.');
+      return;
+    }
+    const bank = useBudgetStore.getState().accounts[selectedAccountId];
+    if (expectedDebit > 0 && (!bank || bank.balance < expectedDebit)) {
+      setPaymentError('The selected account does not have enough cash. Choose another account or record without deducting.');
+      return;
+    }
+    busy.current = true;
+    setStatus('saving');
+    setPaymentError('');
+    try {
+      runTransaction(`Record payment: ${entry.category}`, () => { pending.record(actualDateInput); apply(); });
+    } catch (error) {
+      setStatus('idle');
+      setPaymentError(error instanceof Error ? error.message : 'Could not record this payment.');
+      busy.current = false;
+      return;
+    }
+    try {
+      await flushStorageWrites();
+      onClose();
+    } catch {
+      setStatus('retry');
+      setPaymentError('Payment is recorded on screen, but not saved to this device. Retry saving without recording it again.');
+    } finally { busy.current = false; }
+  };
+
+  const retryPayment = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try { await retryFailedStorageWrites(); onClose(); }
+    catch { setPaymentError('Still unable to save. Keep the page open and retry or use the recovery export.'); }
+    finally { busy.current = false; }
+  };
+
   const handlePayFromHome = () => {
     if (!validHomeAmount) return;
-    runTransaction(`Pay from Home: ${entry.category}`, () => {
+    void runPayment(`Pay from Home: ${entry.category}`, () => {
+      const currentEntry = getSavedEntry();
+      const latestDraw = currentEntry.draws?.at(-1);
       const previousDraws = (currentEntry.draws ?? []).slice(0, -1)
         .map((draw) => ({ ...draw, account: draw.account || currentEntry.account }));
       if (!latestDraw && priorPaid > 0) {
@@ -259,7 +323,7 @@ export const DeductAccountModal: React.FC<DeductAccountModalProps> = ({
         });
       }
       const draws = splitHomePayment(
-        { ...homePaymentDraft, id: homePaymentDraft.id || `draw-${crypto.randomUUID()}` },
+        { ...homePaymentDraft, ...latestDraw, tag: tag.trim(), id: latestDraw?.id || `draw-${crypto.randomUUID()}` },
         homeAmount, selectedAccountId, splitFeeRule
       );
       if (bankPortion > 0) {
@@ -272,8 +336,7 @@ export const DeductAccountModal: React.FC<DeductAccountModalProps> = ({
         paidFromHome: undefined,
         draws: [...previousDraws, ...draws],
       });
-    });
-    onClose();
+    }, bankPortion + splitFee);
   };
 
   const handleForeignAmountChange = (val: string) => {
@@ -288,39 +351,36 @@ export const DeductAccountModal: React.FC<DeductAccountModalProps> = ({
       onClose();
       return;
     }
-    const isSettlement = entry.id.startsWith('credit-settlement-');
-    const override = isSettlement ? creditSettlementOverrides[entry.id] : undefined;
-    const currentEntry =
-      entries.find((e) => e.id === entry.id) ||
-      archivedEntries.find((e) => e.id === entry.id) ||
-      entry;
+    void runPayment(`Record without deducting: ${entry.category}`, () => {
+      const isSettlement = entry.id.startsWith('credit-settlement-');
+      const override = isSettlement ? useBudgetStore.getState().creditSettlementOverrides[entry.id] : undefined;
+      const currentEntry = getSavedEntry();
 
-    const baseDraws = (isSettlement && override?.draws && override.draws.length > 0)
-      ? override.draws
-      : (currentEntry.draws || []);
-    let updatedDraws = [...baseDraws];
+      const baseDraws = (isSettlement && override?.draws && override.draws.length > 0)
+        ? override.draws
+        : (currentEntry.draws || []);
+      const updatedDraws = [...baseDraws];
 
-    if (updatedDraws.length > 0) {
-      const lastIndex = updatedDraws.length - 1;
-      updatedDraws[lastIndex] = {
-        ...updatedDraws[lastIndex],
+      if (updatedDraws.length > 0) {
+        const lastIndex = updatedDraws.length - 1;
+        updatedDraws[lastIndex] = {
+          ...updatedDraws[lastIndex],
+          tag: trimmedTag,
+          account: 'none',
+        };
+      }
+
+      updateEntry(entry.id, {
         tag: trimmedTag,
         account: 'none',
-      };
-    }
-
-    updateEntry(entry.id, {
-      tag: trimmedTag,
-      account: 'none',
-      ...(updatedDraws.length > 1 || updatedDraws.some((draw) => draw.paidFromHome)
-        ? { draws: updatedDraws }
-        : { draws: undefined }),
-      ...(isSettlement
-        ? { isClosed: entry.isClosed ?? true }
-        : {}),
+        ...((pending ? updatedDraws.length > 0 : updatedDraws.length > 1 || updatedDraws.some((draw) => draw.paidFromHome))
+          ? { draws: updatedDraws }
+          : { draws: undefined }),
+        ...(isSettlement
+          ? { isClosed: entry.isClosed ?? true }
+          : {}),
+      });
     });
-
-    onClose();
   };
 
   const handleDepositAndSave = () => {
@@ -331,17 +391,16 @@ export const DeductAccountModal: React.FC<DeductAccountModalProps> = ({
       return;
     }
     if (canUseInstaPay && includeInstaPayFee) {
-      recordInstaPayDeduction({
+      void runPayment('Record InstaPay deduction', () => recordInstaPayDeduction({
         entryId: entry.id,
         principalAmount: actualAmount,
         accountKey: selectedAccountId,
-        date: entry.actualDate || entry.date,
+        date: (pending ? actualDateInput : entry.actualDate) || entry.date,
         tag: tag.trim() || undefined,
-      });
-      onClose();
+      }), bankDeductionTotal);
       return;
     }
-    runTransaction(`${isIncome ? 'Deposit' : 'Deduct'} Account: ${entry.category || 'Entry'}`, () => {
+    void runPayment(`${isIncome ? 'Deposit' : 'Deduct'} Account: ${entry.category || 'Entry'}`, () => {
       const trimmedTag = tag.trim();
       let accountName = '';
 
@@ -376,53 +435,48 @@ export const DeductAccountModal: React.FC<DeductAccountModalProps> = ({
           accountName = `${currency} Holdings`;
         }
       } else {
-      // 2. Deposit or Deduct from Operating EGP Account
-      const acc = accounts[selectedAccountId];
-      if (acc) {
-        const effectiveEgp = Number(customEgpAmount) || actualAmount;
-        const currentBal = acc.balance || 0;
-        const newBal = isIncome ? currentBal + effectiveEgp : currentBal - effectiveEgp;
-        updateAccountBalance(selectedAccountId, newBal);
-        accountName = selectedAccountId;
+        // 2. Deposit or Deduct from Operating EGP Account
+        const acc = useBudgetStore.getState().accounts[selectedAccountId];
+        if (acc) {
+          const effectiveEgp = Number(customEgpAmount) || actualAmount;
+          const currentBal = acc.balance || 0;
+          const newBal = isIncome ? currentBal + effectiveEgp : currentBal - effectiveEgp;
+          updateAccountBalance(selectedAccountId, newBal);
+          accountName = selectedAccountId;
+        }
       }
-    }
 
-    const isSettlement = entry.id.startsWith('credit-settlement-');
-    const override = isSettlement ? creditSettlementOverrides[entry.id] : undefined;
-    const currentEntry =
-      entries.find((e) => e.id === entry.id) ||
-      archivedEntries.find((e) => e.id === entry.id) ||
-      entry;
+      const isSettlement = entry.id.startsWith('credit-settlement-');
+      const override = isSettlement ? useBudgetStore.getState().creditSettlementOverrides[entry.id] : undefined;
+      const currentEntry = getSavedEntry();
 
-    const baseDraws = (isSettlement && override?.draws && override.draws.length > 0)
-      ? override.draws
-      : (currentEntry.draws || []);
-    let updatedDraws = [...baseDraws];
+      const baseDraws = (isSettlement && override?.draws && override.draws.length > 0)
+        ? override.draws
+        : (currentEntry.draws || []);
+      const updatedDraws = [...baseDraws];
 
-    if (updatedDraws.length > 0) {
-      const lastIndex = updatedDraws.length - 1;
-      updatedDraws[lastIndex] = {
-        ...updatedDraws[lastIndex],
+      if (updatedDraws.length > 0) {
+        const lastIndex = updatedDraws.length - 1;
+        updatedDraws[lastIndex] = {
+          ...updatedDraws[lastIndex],
+          tag: trimmedTag,
+          ...(accountName ? { account: accountName } : {}),
+        };
+      }
+
+      updateEntry(entry.id, {
         tag: trimmedTag,
         ...(accountName ? { account: accountName } : {}),
-      };
-    }
-
-    updateEntry(entry.id, {
-      tag: trimmedTag,
-      ...(accountName ? { account: accountName } : {}),
-      ...(updatedDraws.length > 1 || updatedDraws.some((draw) => draw.paidFromHome)
-        ? { draws: updatedDraws }
-        : { draws: undefined }),
-      ...(isSettlement ? { isClosed: entry.isClosed ?? true } : {}),
-    });
-    });
-
-    onClose();
+        ...((pending ? updatedDraws.length > 0 : updatedDraws.length > 1 || updatedDraws.some((draw) => draw.paidFromHome))
+          ? { draws: updatedDraws }
+          : { draws: undefined }),
+        ...(isSettlement ? { isClosed: entry.isClosed ?? true } : {}),
+      });
+    }, isIncome?0:bankDeductionTotal);
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} maxWidth="580px"
+    <Modal isOpen={isOpen} onClose={() => { if (!busy.current && status === 'idle') onClose(); }} maxWidth="580px"
       title={isInstaPayRefund ? 'Refund InstaPay Payment' : isIncome ? `Deposit to ${targetAccountLabel}` : `Deduct from ${targetAccountLabel}`}>
       <p style={{ margin: '12px 0 8px', fontSize: '14px', lineHeight: '1.5' }}>
         {isIncome ? (
@@ -661,8 +715,16 @@ export const DeductAccountModal: React.FC<DeductAccountModalProps> = ({
         </div>
       )}
 
+      {pending && <>
+        <p>{isIncome?'Confirm receipt and deposit together. Closing before confirmation makes no changes.':'Confirm payment and funding together. Closing before confirmation makes no changes.'}</p>
+        <label>Payment date<input type="date" max={DateUtils.todayString()} value={actualDateInput}
+          disabled={status !== 'idle'} onChange={event => setActualDateInput(event.target.value)} /></label>
+      </>}
+      {paymentError && <p role="alert">{paymentError}</p>}
       <div className="dialog-actions" style={{ marginTop: '18px', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-        {homeAmountInput !== null ? (
+        {status === 'retry' ? <button className="primary-button" type="button" onClick={retryPayment}>Retry saving</button>
+          : status === 'saving' ? <span role="status">Saving payment…</span>
+          : homeAmountInput !== null ? (
           <>
             <button className="ghost-button" type="button" onClick={() => setHomeAmountInput(null)}>Back</button>
             <button className="primary-button" type="button" disabled={!validHomeAmount} onClick={handlePayFromHome}>

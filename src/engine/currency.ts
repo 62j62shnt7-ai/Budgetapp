@@ -95,7 +95,11 @@ export function getEffectiveEgpAmount(
   if (!entry) return 0;
   const isForeign = Boolean(entry.currency && normalizeCurrencyCode(entry.currency) !== 'EGP');
   if (isForeign && entry.originalAmount !== undefined && entry.originalAmount !== null) {
-    const fxRate = entry.fxRateAtEntry || getCurrencyRateOr(rates, entry.currency, 48.5);
+    const savedRate = entry.fxRateAtEntry;
+    if (!(savedRate && Number.isFinite(savedRate) && savedRate > 0) &&
+        typeof entry.amount === 'number' && Number.isFinite(entry.amount)) return entry.amount;
+    const fxRate = savedRate && Number.isFinite(savedRate) && savedRate > 0
+      ? savedRate : getCurrencyRateOr(rates, entry.currency, 48.5);
     return Math.round(Number(entry.originalAmount) * fxRate * 100) / 100;
   }
   return Number(entry.amount || 0);
@@ -291,10 +295,12 @@ export const GOLD_PRICE_ENDPOINT = 'https://api.gold-api.com/price/XAU';
 export const TROY_OUNCE_GRAMS = 31.1035;
 
 export function egpPerUnit(liveRates: Record<string, number>, code: string): number | null {
-  if (code === 'USD') return liveRates.EGP;
+  const egp = liveRates.EGP;
+  if (!Number.isFinite(egp) || egp <= 0) return null;
+  if (code === 'USD') return egp;
   const perUsd = liveRates[code];
-  if (!perUsd) return null;
-  return liveRates.EGP / perUsd;
+  if (!Number.isFinite(perUsd) || perUsd <= 0) return null;
+  return egp / perUsd;
 }
 
 export async function fetchLiveCurrencyRates(): Promise<Record<string, number>> {
@@ -305,7 +311,7 @@ export async function fetchLiveCurrencyRates(): Promise<Record<string, number>> 
     clearTimeout(timeoutId);
     if (!response.ok) throw new Error(`Currency rate request failed (${response.status})`);
     const data = await response.json();
-    if (data.result !== 'success' || !data.rates || typeof data.rates.EGP !== 'number') {
+    if (data.result !== 'success' || !data.rates || !Number.isFinite(data.rates.EGP) || data.rates.EGP <= 0) {
       throw new Error('Unexpected currency rate response');
     }
     return data.rates;
@@ -324,7 +330,7 @@ export async function fetchLiveGoldSpotUsd(): Promise<number> {
     if (!response.ok) throw new Error(`Gold price request failed (${response.status})`);
     const data = await response.json();
     const price = Number(data.price ?? data.price_usd ?? data.rate ?? data.spotPrice);
-    if (!price || Number.isNaN(price)) throw new Error('Unexpected gold price response');
+    if (!Number.isFinite(price) || price <= 0) throw new Error('Unexpected gold price response');
     return price;
   } catch (err) {
     clearTimeout(timeoutId);
@@ -393,7 +399,7 @@ export async function autoFetchLatestRates(
       previousStorageTotal: currentRates.previousStorageTotal,
       lastFetched: nowIso,
       currenciesLastFetched: nowIso,
-      goldLastFetched: xauUsd ? nowIso : (currentRates.goldLastFetched || currentRates.lastFetched),
+      goldLastFetched: xauUsd && egpRate ? nowIso : (currentRates.goldLastFetched || currentRates.lastFetched),
     };
   } catch (err) {
     console.warn('Silent live rate auto-fetch skipped (network offline or unreachable):', err);

@@ -1,6 +1,7 @@
+import { viewGroups, workspaceViews } from './workspaceViews';
 import React, { useEffect, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { useBudgetStore, type ViewTab } from '../../store/useBudgetStore';
+import { useBudgetStore } from '../../store/useBudgetStore';
 import { 
   RotateCw, 
   RotateCcw,
@@ -9,11 +10,6 @@ import {
   CreditCard, 
   PlusCircle, 
   MinusCircle,
-  Coins,
-  Briefcase,
-  TrendingUp,
-  History,
-  AlertTriangle,
   X 
 } from 'lucide-react';
 import { executeAppRefresh } from '../../utils/appRefresh';
@@ -128,13 +124,12 @@ export const MobileActionSheet: React.FC<MobileActionSheetProps> = ({
     hasUnsyncedChanges,
   });
 
-  const secondaryViews: Array<{ id: ViewTab; label: string; icon: React.ReactNode }> = [
-    { id: 'history', label: 'History', icon: <History size={18} color="#a78bfa" /> },
-    { id: 'deficits', label: 'Deficits', icon: <AlertTriangle size={18} color="#fb7185" /> },
-    { id: 'storage', label: 'Storage', icon: <Coins size={18} color="#fbbf24" /> },
-    { id: 'jobs', label: 'Jobs', icon: <Briefcase size={18} color="#a855f7" /> },
-    { id: 'rates', label: 'Rates', icon: <TrendingUp size={18} color="#34d399" /> },
-  ];
+  const secondaryViews = viewGroups.flatMap(({ tabs }) => tabs)
+    .filter((id) => id !== 'dashboard' && id !== 'cashflow' && id !== 'cards')
+    .map((id) => {
+      const { title, icon: Icon } = workspaceViews[id];
+      return { id, label: title, icon: <Icon size={18} aria-hidden="true" /> };
+    });
 
   return (
     <div className="mobile-action-sheet-backdrop" onClick={onClose}>
@@ -341,7 +336,7 @@ export const MobileActionSheet: React.FC<MobileActionSheetProps> = ({
           </button>
 
           {/* Cloud Sync */}
-          <button
+          {import.meta.env.VITE_BUDGET_PREVIEW !== 'true' && <button
             type="button"
             className="action-sheet-btn"
             onClick={() => {
@@ -359,7 +354,7 @@ export const MobileActionSheet: React.FC<MobileActionSheetProps> = ({
               </div>
               <span>Backup, pull &amp; push across devices</span>
             </div>
-          </button>
+          </button>}
 
           {/* Data Tools */}
           <button

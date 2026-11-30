@@ -1,0 +1,336 @@
+/* Daily's original blue/ice direction, applied across the working application. */
+:root[data-budget-skin=daily]{
+  --daily-brand-start:#19478e;--daily-brand:#255fca;--daily-brand-end:#3a7bd9
+}
+:root[data-budget-skin=daily][data-accent=teal]{
+ --daily-brand-start:#125a4d;--daily-brand:#147466;--daily-brand-end:#187e70;
+ --daily-accent-light:#116758;--daily-accent-dark:#96e5d1;--daily-surface-light:#e6f5f0;--daily-surface-dark:#193d39;
+}
+:root[data-budget-skin=daily][data-accent=amber]{
+ --daily-brand-start:#72380e;--daily-brand:#92501a;--daily-brand-end:#9e5e24;
+ --daily-accent-light:#8a4812;--daily-accent-dark:#ffd18a;--daily-surface-light:#fff3e0;--daily-surface-dark:#422f1b;
+}
+:root[data-budget-skin=daily][data-accent=rose]{
+ --daily-brand-start:#772d45;--daily-brand:#983a5b;--daily-brand-end:#a64a6d;
+ --daily-accent-light:#953454;--daily-accent-dark:#ffafcb;--daily-surface-light:#fcecf2;--daily-surface-dark:#46283b;
+}
+:root[data-budget-skin=daily][data-accent=purple]{
+ --daily-brand-start:#4f347e;--daily-brand:#6946a4;--daily-brand-end:#7853b4;
+ --daily-accent-light:#623a97;--daily-accent-dark:#d6b9ff;--daily-surface-light:#f1eafa;--daily-surface-dark:#392d55;
+}
+:root[data-budget-skin=daily][data-theme=light],:root[data-budget-skin=daily][data-theme=light] .cal-app{
+  --cal-head:#fff;--cal-bg:#f6f9fe;--cal-sheet:#fff;--cal-soft:var(--daily-surface-light,#edf4ff);--cal-ink:#172c47;
+  --cal-muted:#475f80;--cal-line:#d9e5f4;--cal-accent:var(--daily-accent-light,#245bc2);--cal-button:var(--cal-accent);--cal-on-accent:#fff;--cal-accent-ink:#fff;
+  --cal-positive:var(--cal-in);--cal-danger:var(--cal-risk);
+  --cal-input:#f7faff;--daily-info:#245bc2;--surface:#fff;--surface-soft:#f0f5ff;
+  --surface-sunken:#eaf1fd;--line:#d9e5f4;--ink:#172c47;--muted:#475f80;--blue:var(--cal-accent);
+  --run-surface:#fff;--run-panel:#f1f6ff;--run-line:var(--cal-accent);--run-accent:var(--cal-accent);
+  --run-ink:#172c47;--run-muted:#475f80;--run-grid:#d9e5f4;
+}
+:root[data-budget-skin=daily][data-theme=dark],:root[data-budget-skin=daily][data-theme=dark] .cal-app{
+  --cal-head:#111f34;--cal-bg:#0d1829;--cal-sheet:#142239;--cal-soft:var(--daily-surface-dark,#1b2f4e);--cal-ink:#e8f1ff;
+  --cal-muted:#afc2df;--cal-line:#354a67;--cal-accent:var(--daily-accent-dark,#9ac2ff);--cal-button:var(--cal-accent);--cal-on-accent:#10203a;--cal-accent-ink:#10203a;
+  --cal-input:#142541;--daily-info:#9ac2ff;--cal-positive:var(--cal-in);--cal-danger:var(--cal-risk);
+  --run-surface:#142239;--run-panel:#1b2f4e;--run-line:var(--cal-accent);--run-accent:var(--cal-accent);
+  --run-ink:#e8f1ff;--run-muted:#b0c5e4;--run-grid:#344c6e;
+}
+/* Reuse the original app's semantic text colors. Accent only controls brand and navigation. */
+:root[data-budget-skin=daily],:root[data-budget-skin=daily] .cal-app {
+  --cal-in:var(--color-success);--cal-risk:var(--color-danger);--cal-warn:var(--color-warning);
+  --run-risk:var(--cal-risk);--run-warn:var(--cal-warn);
+}
+:root[data-budget-skin=daily] :is(.cal-in,[data-finance-tone=in]) {color:var(--cal-in)}
+:root[data-budget-skin=daily] :is(.cal-out,[data-finance-tone=out]) {color:var(--cal-risk)}
+:root[data-budget-skin=daily] [data-finance-tone=warn] {color:var(--cal-warn)}
+:root[data-budget-skin=daily] [data-finance-tone=info] {color:var(--daily-info)}
+:root[data-budget-skin=daily][data-oled=true] .cal-app{--cal-bg:#030711;--cal-head:#0a1220;--cal-sheet:#0c172a;--run-surface:#0c172a}
+.daily-app .cal-top{background:var(--cal-head);box-shadow:0 1px 15px #183c6b09}
+.daily-app .cal-body{width:min(1170px,100%);margin-inline:auto}
+.daily-app .cal-brand span,.daily-app .cal-nav-link[aria-current=page]{background:var(--cal-soft);color:var(--cal-accent)}
+.daily-app .cal-nav-link[aria-current=page]{border-color:var(--cal-line)}
+.daily-app .cal-top .cal-header-actions .cal-primary,.daily-app .cal-actions .cal-primary{
+  background:var(--daily-brand);color:#fff;border-color:var(--daily-brand)
+}
+.daily-app .cal-top .cal-header-actions .cal-primary:hover,.daily-app .cal-actions .cal-primary:hover{background:var(--daily-brand-start)}
+.daily-app:is(.cal-app) .cal-sheet,.daily-app .cal-runway-instrument{border-radius:19px;box-shadow:0 6px 22px #234a8410}
+.daily-app .cal-button,.daily-app .cal-icon,.daily-app .cal-item,.daily-app .cal-nav-link{border-radius:10px}
+.daily-app .cal-button{min-height:42px;font-size:.88rem}
+.daily-app .cal-sheet-title h2{font-size:clamp(1.16rem,2.3vw,1.6rem);letter-spacing:-.043em}
+.daily-app .cal-kicker{font-family:system-ui,sans-serif;letter-spacing:.1em;font-size:.72rem;font-weight:750}
+.daily-today-grid{display:grid;grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);gap:clamp(14px,2.1vw,25px);align-items:start}
+.daily-cash,.daily-inbox,.daily-recent{min-width:0}
+.daily-balance-card{position:relative;isolation:isolate;overflow:hidden;border-radius:21px;padding:clamp(17px,3.1vw,29px);background:linear-gradient(130deg,var(--daily-brand-start),var(--daily-brand) 68%,var(--daily-brand-end));color:#fff;box-shadow:0 9px 20px #1e60c52b}
+.daily-balance-card:after{content:"";pointer-events:none;position:absolute;width:260px;height:260px;border:1px solid #fff6;border-radius:50%;right:-105px;top:-140px;z-index:-1;box-shadow:0 0 0 23px #fff2,0 0 0 48px #fff1,0 0 0 74px #ffffff0b}
+.daily-balance-card p{margin:0;font-size:.96rem;color:#f0f6ff;font-weight:650}
+.daily-balance-card p.daily-balance-note{font-size:.86rem;font-weight:500;max-width:38ch}
+.daily-balance-number{font-size:clamp(2.25rem,5.5vw,4.6rem);line-height:1.02;font-variant-numeric:tabular-nums;font-weight:780;letter-spacing:-.075em;overflow-wrap:anywhere;margin:.22em 0 .16em}
+.daily-balance-number small{font-size:.31em;letter-spacing:.035em;font-weight:660}
+.daily-position{display:grid;grid-template-columns:1fr 1fr;margin-block:12px;border:1px solid var(--cal-line);border-radius:13px;background:var(--cal-sheet)}
+.daily-position>div{min-width:0;padding:9px clamp(9px,2vw,16px);display:grid;gap:4px}
+.daily-position>div+div{border-inline-start:1px solid var(--cal-line)}
+.daily-position span,.daily-row small{font-size:.82rem;color:var(--cal-muted)}
+.daily-position strong,.daily-row strong{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.daily-actions{margin-top:9px}
+.daily-row{appearance:none;background:var(--cal-input);border:1px solid var(--cal-line);border-radius:12px;min-height:56px;padding:9px;display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,auto);gap:9px;align-items:center;width:100%;text-align:left;color:var(--cal-ink)}
+.daily-row:hover,.daily-row:focus-visible{background:var(--cal-soft);border-color:var(--cal-accent)}
+.daily-row+.daily-row{margin-top:7px}
+.daily-row b,.daily-row small{display:block;overflow-wrap:anywhere}
+.daily-row small{line-height:1.3;margin-top:3px}
+.daily-row b,.daily-row strong{font-size:.92rem}
+.daily-row strong{text-align:right}
+.daily-glyph{display:grid;width:34px;height:34px;place-items:center;background:var(--cal-soft);color:var(--cal-accent);border-radius:8px}
+.daily-glyph.daily-card-glyph{background:var(--daily-brand);color:#fff}
+.daily-row .daily-inflow{color:var(--cal-in)}
+.daily-activity-list{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+.daily-recent-note{margin:10px 0 0}
+.daily-chart-kicker{margin:0 0 6px}
+:root[data-budget-skin=daily] dialog.native-dialog{border-radius:16px}
+:root[data-budget-skin=daily] .entry-form-modern .cal-editor-title .cal-kicker{color:var(--cal-accent)}
+@media(max-width:820px){
+  .daily-app .cal-top{grid-template-columns:minmax(0,1fr) auto}
+  .daily-today-grid{grid-template-columns:minmax(0,1fr)}
+  .daily-app .cal-header-actions .cal-primary{display:none}
+  .daily-app .cal-nav{position:fixed;inset:auto 0 0;z-index:30;width:100%;max-width:none;padding:4px max(3px,env(safe-area-inset-right)) max(5px,env(safe-area-inset-bottom)) max(3px,env(safe-area-inset-left));border-radius:0;border-top:1px solid var(--cal-line);background:var(--cal-head);box-shadow:0 -4px 21px #17385817;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}
+  .daily-app .cal-nav>.cal-nav-link,.daily-app .cal-nav>.cal-more>.cal-nav-link{min-height:48px;max-width:none;width:100%;display:flex;flex-flow:column;align-items:center;justify-content:center;gap:3px;padding:3px 0;font-size:clamp(.59rem,1.65vw,.72rem)}
+  .daily-app .cal-nav>.cal-mobile-quick{background:var(--daily-brand);border-color:var(--daily-brand);color:#fff;border-radius:10px;align-self:center}
+  /* Legacy mobile CSS forces all buttons to 16px. Size just these labels, and keep them inside their own cells. */
+  .daily-app .cal-nav{grid-template-columns:minmax(0,.9fr) minmax(0,1.04fr) minmax(0,1.1fr) minmax(0,.9fr) minmax(0,1.19fr) minmax(0,.87fr);-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  .daily-app .cal-nav>.cal-more{min-width:0}
+  .daily-app .cal-nav>.cal-nav-link,.daily-app .cal-nav>.cal-more>.cal-nav-link{min-width:0;padding-inline:2px}
+  .daily-app :is(.cal-nav>.cal-nav-link,.cal-nav>.cal-more>.cal-nav-link)>.cal-nav-label{
+    display:block;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:clamp(.6875rem,2.9vw,.75rem)
+  }
+  .daily-app .cal-nav .cal-more-pop{top:auto;bottom:calc(100% + 8px + env(safe-area-inset-bottom));right:0}
+  .daily-app .cal-body{padding-bottom:calc(82px + env(safe-area-inset-bottom))}
+}
+@media(max-width:640px){
+  .daily-app .cal-body{padding-inline:12px}
+  .daily-balance-card{border-radius:17px}
+  .daily-position strong{font-size:1.04rem}
+  :root[data-budget-skin=daily] dialog.native-dialog.entry-dialog{position:fixed;inset:auto 0 0;margin:0 auto;width:100%;max-width:100%;max-height:min(90dvh,780px);border-radius:22px 22px 0 0;padding:0 0 env(safe-area-inset-bottom);overscroll-behavior:contain}
+  :root[data-budget-skin=daily] dialog.entry-dialog .entry-form-modern{padding:clamp(12px,3vw,20px);font-size:1rem}
+}
+.daily-outlook-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.daily-outlook-heading .daily-chart-kicker{margin:0}
+@media(max-width:640px){
+  :root[data-budget-skin=daily] dialog.native-dialog.entry-dialog[open]{animation:none!important;transition:none!important}
+  :root[data-budget-skin=daily] dialog.entry-dialog .entry-form-modern .dialog-actions{
+    margin:12px 0 0!important;padding:12px 0 max(8px,env(safe-area-inset-bottom))!important;bottom:0!important
+  }
+}
+.daily-app #dashboard{display:grid;gap:20px}
+.daily-app .cal-nav .cal-mobile-quick{display:none}
+@media(max-width:820px){.daily-app .cal-nav .cal-mobile-quick{display:flex}}
+/* A row’s height includes the open form, so its 50%-anchored connector must stop here. */
+.daily-app .cal-timeline>li{isolation:isolate}
+.daily-app .cal-timeline>li::after{z-index:-1}
+.daily-app .cal-ledger>li[data-payment-open]::after{content:none}
+.cal-ledger .cal-inline-pay-button{grid-column:3;justify-self:end;font-size:.82rem;min-height:38px}
+.cal-inline-payment{grid-column:3;min-width:0;padding:12px;border:1px solid var(--cal-line);border-radius:12px;background:var(--cal-sheet);display:grid;gap:8px}
+.cal-inline-payment fieldset{border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.cal-inline-payment label{min-width:0}.cal-inline-payment label input:not([type=checkbox]),.cal-inline-payment select{width:100%;min-width:0}
+.job-date-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.job-date-fields>label{min-width:0}
+@media(max-width:650px){
+ .cal-inline-payment{grid-column:1/-1}
+ .cal-inline-payment fieldset{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cal-inline-payment-funding{grid-column:1/-1}
+}
+@media(max-width:360px){.job-date-fields{grid-template-columns:minmax(0,1fr)}}
+:root[data-budget-skin=daily] .undo-toast {pointer-events:none}
+:root[data-budget-skin=daily] .undo-toast :is(button,a) {pointer-events:auto}
+@media(max-width:820px){
+  :root[data-budget-skin=daily] {scroll-padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+  .daily-app .cal-body {padding-bottom:calc(114px + env(safe-area-inset-bottom))}
+}
+
+
+/* Forecast only: the legacy chart, styled with Daily’s colors and spacing. */
+.daily-forecast-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.daily-forecast-controls .cal-segments{width:auto;max-width:100%;margin:0}
+.daily-forecast-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.daily-forecast-kpis .cal-fact{background:var(--cal-input);border:1px solid var(--cal-line);border-radius:10px;min-width:0;padding:9px}
+.daily-forecast-kpis .cal-fact>strong {font-size:clamp(.92rem,1.55vw,1.27rem);letter-spacing:-.025em;overflow-wrap:anywhere}
+.daily-forecast-kpis .cal-fact small {margin-top:5px}
+.daily-forecast-negative{color:var(--cal-risk)}
+.daily-forecast-widget .forecast-line-svg-wrap{height:clamp(230px,32vw,340px)}
+.daily-forecast-widget .forecast-line-svg{touch-action:pan-y}
+.daily-forecast-widget :is(.fc-point-enter,.fc-area-enter,.fc-today-pulse){animation:none}
+.daily-forecast-selection{display:grid;gap:8px}
+.daily-scrub-control{display:flex;align-items:center;gap:10px;color:var(--cal-muted);font-size:.79rem}
+.daily-scrub-control input[type=range]{flex:1;min-width:0;margin:0;accent-color:var(--cal-accent)}
+.daily-forecast-readout{padding:10px 12px;background:var(--cal-soft);border-radius:10px;overflow-wrap:anywhere}
+.daily-point-heading{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;font-size:.85rem}
+.daily-point-heading>div{display:grid;gap:3px;align-content:start}
+.daily-point-heading>div+div{text-align:right}
+.daily-point-heading small{color:var(--cal-muted,var(--muted));font-size:.77rem}
+.daily-point-heading strong,.daily-point-metrics dd{font-variant-numeric:tabular-nums}
+.daily-point-metrics{border-top:1px solid var(--cal-line);padding-top:7px;margin:8px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;font-size:.77rem}
+.daily-point-metrics>div{min-width:0}
+.daily-point-metrics dt{color:var(--cal-muted,var(--muted))}
+.daily-point-metrics dd{margin:0;font-weight:660;overflow-wrap:anywhere}
+.daily-point-metrics :is(dt,dd){line-height:1.25}
+.daily-forecast-tooltip{background:var(--cal-sheet)!important;color:var(--cal-ink)!important;border-color:var(--cal-line)!important;min-width:min(250px,calc(100vw - 16px))}
+.daily-forecast-explainer{margin:8px 0}
+.daily-forecast-simulation .cal-form{margin-top:10px}
+@media(max-width:820px){
+ .daily-forecast-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .daily-forecast-kpis>.cal-fact:last-child{grid-column:1/-1}
+ .daily-forecast-kpis>.cal-fact:last-child>strong{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 8px}
+ .daily-forecast-tooltip{display:none!important}
+}
+
+/* Compact page title and utility actions, separate from the app navigation. */
+.daily-page-heading{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;margin-bottom:12px}
+.daily-page-title{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 9px;min-width:0}
+.daily-page-title h1{font-size:clamp(1.55rem,3vw,2.08rem);font-weight:780;line-height:1.12;letter-spacing:-.042em;margin:0}
+.daily-page-title time{color:var(--cal-muted);font-size:.79rem}
+.daily-utilities{gap:5px}
+.daily-utilities :is(.daily-history-button,.daily-income-button){padding-inline:8px;gap:5px;min-height:40px}
+.daily-history-button b{display:grid;place-items:center;min-width:1.42em;padding:1px 4px;border-radius:7px;font-size:.81rem;font-variant-numeric:tabular-nums;background:var(--cal-soft);color:var(--cal-accent)}
+.daily-sync{display:flex;align-items:center;gap:5px;min-width:0;border:1px solid var(--cal-line);border-radius:10px;color:var(--cal-muted);font-size:.79rem;line-height:1.21;font-weight:650}
+.daily-sync>span,.daily-sync>button{display:inline-flex;align-items:center;gap:5px;min-height:38px;padding:4px 8px}
+.daily-app .daily-sync>button{border:0;background:none;color:inherit;font:inherit;font-size:inherit!important;text-align:start}
+.daily-sync-icon{display:inline-flex;flex:none}
+.daily-sync[data-tone=synced]{color:var(--cal-in)}
+.daily-sync[data-tone=error]{color:var(--cal-risk)}
+.daily-sync[data-tone=syncing],.daily-sync[data-tone=unsaved]{color:var(--cal-warn)}
+.daily-sync>span.daily-sync-extra{min-height:0;border-inline-start:1px solid var(--cal-line);padding:0 6px 0 5px}
+.daily-a11y{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:680px){
+ .daily-page-heading{display:grid;gap:6px;margin-bottom:10px}
+ .daily-utilities{flex-wrap:nowrap}
+ .daily-utilities :is(.daily-history-button,.daily-income-button){min-height:44px;min-width:44px;padding-inline:6px;gap:3px;flex:none}
+ .daily-utilities :is(.daily-history-button,.daily-income-button)>span{display:none}
+ .daily-sync>span,.daily-sync>button{min-height:42px;padding-inline:7px;overflow-wrap:anywhere}
+}
+
+/* Foreign reserves are sub-accounts in this view, not part of the EGP total. */
+.cal-bank-group+.cal-bank-group{margin-top:5px}
+.cal-account-reserves{min-width:0;margin:4px 0 8px 12px;padding:7px 8px;border-inline-start:2px solid var(--cal-accent);background:var(--cal-soft);border-radius:7px}
+.cal-account-reserves h3{margin:0 0 4px;color:var(--cal-muted);font-size:.78rem;font-weight:690;overflow-wrap:anywhere}
+.cal-account-reserves .cal-item{background:var(--cal-sheet)}
+#asset-holding-details{scroll-margin-block-start:12px}
+@media(max-width:480px){.cal-account-reserves{margin-inline-start:6px;padding-inline:5px}}
+
+.budget-lease-panel{box-sizing:border-box;width:min(100%,36rem);margin:15vh auto 0;padding:20px;color:var(--cal-ink,var(--ink))}
+.budget-lease-panel h1{font-size:1.3rem;line-height:1.25;margin:0 0 8px}
+.budget-lease-panel p,.budget-lease-warning{color:var(--cal-muted,var(--muted));line-height:1.45}
+.budget-lease-warning{margin:0;padding:8px 12px}
+
+/* Activity: the report uses one EGP unit and fixed, right-aligned amount columns. */
+.daily-monthly-review{container-type:inline-size}
+.daily-monthly-review .daily-review-card{
+ box-sizing:border-box;display:block;width:100%;min-width:0;margin-block:8px 0;padding:10px;
+ background:var(--cal-sheet);border:1px solid var(--cal-line);border-radius:10px;color:var(--cal-ink);text-align:start
+}
+.daily-monthly-review .daily-review-lifetime{background:var(--cal-input)}
+.daily-monthly-review .daily-review-month:hover,.daily-monthly-review .daily-review-month:focus-visible{
+ background:var(--cal-soft);border-color:var(--cal-accent)
+}
+.daily-review-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:center;
+ padding-bottom:6px;margin-bottom:4px;border-bottom:1px solid var(--cal-line)}
+.daily-review-period{display:flex;align-items:center;gap:6px;font-size:.88rem;font-weight:710;overflow-wrap:anywhere}
+.daily-review-period svg{flex:none;color:var(--cal-muted)}
+.daily-review-net{display:flex;align-items:baseline;gap:5px;font-size:.77rem;color:var(--cal-muted)}
+.daily-review-metrics{display:grid;grid-template-columns:minmax(0,1fr);column-gap:18px}
+.daily-review-metric{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:8px;
+ padding-block:3px;font-size:.77rem;line-height:1.3;color:var(--cal-muted)}
+.daily-review-metric>span{overflow-wrap:anywhere}
+.daily-review-metrics strong,.daily-review-net strong{color:var(--cal-ink)}
+.daily-monthly-review :is(.daily-review-metric,.daily-review-net)>strong{
+ font-family:var(--cal-mono);font-variant-numeric:tabular-nums;white-space:nowrap
+}
+@container (min-width:38rem){
+ .daily-review-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+.daily-disclosure>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;list-style:none;cursor:pointer}
+.daily-disclosure>summary::-webkit-details-marker{display:none}
+.daily-disclosure>summary>svg{flex:none;color:var(--cal-muted)}
+.daily-disclosure[open]>summary>svg{transform:rotate(180deg)}
+.daily-disclosure>summary:focus-visible{outline:2px solid var(--cal-accent);outline-offset:3px;border-radius:6px}
+
+/* Cards: borrowing the old bank identity and statement hierarchy, not its layout. */
+.daily-credit-panel{--credit-tint:#e9f7f5;--credit-edge:#c0e3de;--credit-ink:#165954;--credit-shadow:#218c7d26}
+.daily-credit-panel[data-card=hsbc]{--credit-tint:#fbf0f4;--credit-edge:#ecced9;--credit-ink:#903552;--credit-shadow:#ad547026}
+:root[data-theme=dark] .daily-credit-panel{--credit-tint:#112c34;--credit-edge:#315c63;--credit-ink:#a4e6db;--credit-shadow:#57b2a335}
+:root[data-theme=dark] .daily-credit-panel[data-card=hsbc]{--credit-tint:#322333;--credit-edge:#654254;--credit-ink:#f1b9cc;--credit-shadow:#d681a138}
+.daily-credit-face{
+ position:relative;isolation:isolate;overflow:hidden;display:grid;gap:9px;padding:14px;
+ border:1px solid var(--credit-edge);border-radius:14px;color:var(--cal-ink);
+ background:linear-gradient(132deg,var(--credit-tint) 20%,var(--cal-sheet) 92%)
+}
+.daily-credit-face::after{
+ content:"";position:absolute;z-index:-1;pointer-events:none;inset:0 0 auto auto;width:86px;height:100%;
+ background:repeating-linear-gradient(133deg,transparent 0 12px,var(--credit-shadow) 12px 13px,transparent 13px 24px);
+ mask-image:linear-gradient(225deg,#000,transparent 67%)
+}
+.daily-credit-id{display:flex;align-items:center;gap:9px;color:var(--credit-ink)}
+.daily-credit-icon{width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--credit-edge);border-radius:9px;background:var(--credit-tint);flex:none}
+.daily-credit-id .cal-kicker{color:inherit;margin-bottom:2px}
+.daily-credit-id h2{margin:0;font-size:1.08rem;line-height:1.22;font-weight:760;color:var(--cal-ink)}
+.daily-credit-main{display:grid;gap:2px;margin-top:2px}
+.daily-credit-main span,.daily-credit-account,.daily-credit-status,.daily-credit-cycles span{color:var(--cal-muted);font-size:.77rem}
+.daily-credit-main strong{font-size:clamp(1.28rem,3.5vw,1.9rem);line-height:1.13;letter-spacing:-.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.daily-credit-status{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px}
+.daily-credit-pill{box-sizing:border-box;max-width:100%;padding:3px 7px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:999px;font-weight:700;overflow-wrap:anywhere;background:var(--cal-sheet)}
+.daily-credit-link{justify-self:start;gap:7px}
+.daily-credit-cycles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-block:9px}
+.daily-credit-cycles>div{display:grid;align-content:start;gap:3px;min-width:0;padding:8px 9px;border:1px solid var(--cal-line);border-radius:8px;background:var(--cal-input)}
+.daily-credit-cycles strong{font:650 .85rem/1.35 var(--cal-mono);overflow-wrap:anywhere}
+.daily-credit-statements .cal-item{min-height:44px}
+.daily-card-clear{display:flex;align-items:center;gap:7px;margin:0;color:var(--cal-in);font-size:.82rem}
+.daily-card-clear svg{flex:none}
+
+/* Mobile choices read as a single two-way switch, not stacked action buttons. */
+@media(max-width:820px){
+ .daily-app .cal-segments{
+  box-sizing:border-box;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;
+  width:100%;padding:3px;border:1px solid var(--cal-line);border-radius:13px;background:var(--cal-input)
+ }
+ .daily-app .cal-segments>button{
+  min-width:0;min-height:44px;padding:5px 7px;line-height:1.18;font-size:.85rem!important;
+  white-space:normal;overflow-wrap:anywhere;border:1px solid transparent;border-radius:9px;background:transparent
+ }
+ .daily-app .cal-segments>button[aria-pressed=true]{
+  background:var(--cal-soft);border-color:var(--cal-line);color:var(--cal-accent)
+ }
+ .daily-app .cal-segments>button:focus-visible{outline:2px solid var(--cal-accent);outline-offset:-2px}
+ .daily-forecast-controls .cal-range{margin-inline-start:auto}
+ .daily-plan-ledger>.cal-sheet-title>.cal-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+ .daily-plan-ledger>.cal-sheet-title .cal-button{
+  min-width:0;min-height:44px;padding:5px 7px;line-height:1.18;font-size:.85rem!important;
+  white-space:normal;overflow-wrap:anywhere
+ }
+ .daily-plan-ledger>.cal-sheet-title .cal-button>svg{flex:none}
+}
+@media(max-width:359px){
+ .daily-app .cal-ledger-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .daily-app .cal-ledger-controls .cal-search{grid-column:1/-1}
+ .daily-app .cal-ledger-controls>.cal-button{justify-content:center;min-height:44px}
+}
+
+/* Journal filter totals: net first, explanation on demand. */
+.daily-journal-summary{min-width:0;margin:10px 0 7px;padding:10px 11px 0;border:1px solid var(--cal-line);border-radius:11px;background:var(--cal-input);color:var(--cal-ink)}
+.daily-journal-context{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;color:var(--cal-muted);font-size:.76rem;overflow-wrap:anywhere}
+.daily-journal-context>span:last-child{font-weight:720;letter-spacing:.07em}
+.daily-journal-net{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 10px;margin-block:7px;font-size:.87rem;font-weight:700}
+.daily-journal-summary strong,.daily-journal-summary dd{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.daily-journal-net strong{font-size:1.25rem;letter-spacing:-.025em}
+.daily-journal-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-block:1px solid var(--cal-line)}
+.daily-journal-pair>div{display:grid;gap:3px;min-width:0;padding:7px 7px 7px 0}
+.daily-journal-pair>div+div{border-inline-start:1px solid var(--cal-line);padding-inline:8px 0;text-align:end}
+.daily-journal-pair span,.daily-journal-breakdown dt{font-size:.77rem;color:var(--cal-muted);overflow-wrap:anywhere}
+.daily-journal-pair strong,.daily-journal-breakdown dd{font-size:.88rem;font-weight:710}
+.daily-journal-breakdown>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;min-height:44px;color:var(--cal-accent);font-size:.79rem;font-weight:700}
+.daily-journal-breakdown>summary::-webkit-details-marker{display:none}
+.daily-journal-breakdown>summary:focus-visible{outline:2px solid var(--cal-accent);outline-offset:-2px;border-radius:5px}
+.daily-journal-hide,.daily-journal-breakdown[open] .daily-journal-show{display:none}
+.daily-journal-breakdown[open] .daily-journal-hide{display:inline}
+.daily-journal-breakdown[open] summary>svg{transform:rotate(180deg)}
+.daily-journal-breakdown dl{display:grid;gap:6px;margin:0;padding:0 0 9px}
+.daily-journal-breakdown dl>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:baseline}
+.daily-journal-breakdown dd{margin:0;text-align:end}
+.daily-journal-swipes{border-top:1px solid var(--cal-line);padding-top:6px}
+.daily-journal-swipes small{display:block;font-size:.72rem}

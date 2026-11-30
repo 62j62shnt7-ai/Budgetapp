@@ -20,12 +20,15 @@ import {
 } from './googleDriveClient';
 import {
   STORAGE_KEYS,
+  defaultAccounts,
   loadStorage,
   saveStorage,
   localMutationCounter,
   setSuppressAutoSync,
 } from '../store/slices/common';
 import { flushStorageWrites, loadStorageSync, saveStorageAsync } from '../utils/storageAdapter';
+import { DRIVE_AVAILABLE, IS_BUDGET_PREVIEW } from '../utils/buildMode';
+import { validateBudgetRestore } from '../engine/backupValidation';
 import type { BudgetStoreState } from '../store/slices/types';
 import type { SyncConflictPayload, SyncMetadata } from '../types';
 
@@ -210,6 +213,18 @@ export function computeConflictDiffSummary(
 /**
  * Main Sync Engine Singleton
  */
+type SyncOptions = { forcePush?: boolean; forcePull?: boolean; reconcileOnConnect?: boolean };
+
+function hasLocalBudget(state: BudgetStoreState): boolean {
+  return state.hasUnsyncedChanges || state.entries.length>0 || state.archivedEntries.length>0 ||
+    state.storageAssets.length>0 || state.partTimeJobs.length>0 || state.installments.length>0 ||
+    state.salaryPattern.some(payment=>payment.amount!==0) || Object.values(state.creditDues).some(months=>Object.keys(months).length>0) ||
+    Object.keys(state.creditSettlementOverrides).length>0 ||
+    Object.keys(state.accounts).length!==Object.keys(defaultAccounts).length ||
+    Object.entries(state.accounts).some(([key,account])=>account.balance!==0 || (account.transfers?.length??0)>0 ||
+      account.name!==defaultAccounts[key]?.name || account.maturityDay!==defaultAccounts[key]?.maturityDay);
+}
+
 export class SyncEngine {
   private getState: () => BudgetStoreState;
 
@@ -265,7 +280,7 @@ export class SyncEngine {
   /**
    * Thread-safe sync operation serialized through promise mutex
    */
-  public sync(reason: string, options?: { forcePush?: boolean; forcePull?: boolean }): Promise<void> {
+  public sync(reason: string, options?: SyncOptions): Promise<void> {
     const nextSync = syncMutexPromise.then(async () => {
       await this.executeSyncCycle(reason, options);
     }).catch((err) => {
@@ -276,17 +291,17 @@ export class SyncEngine {
     return nextSync;
   }
 
-  private async executeSyncCycle(_reason: string, options?: { forcePush?: boolean; forcePull?: boolean }): Promise<void> {
+  private async executeSyncCycle(_reason: string, options?: SyncOptions): Promise<void> {
     const state = this.getState();
+    if (state.storageRecoveryRequired || !DRIVE_AVAILABLE) return;
     const user = getStoredDriveUser();
-    const token = getStoredDriveToken();
     const autoSync = getStoredDriveAutoSync();
 
-    if (!user || (!token && !autoSync && !options?.forcePush && !options?.forcePull)) {
+    if (!user || (!autoSync && !options?.forcePush && !options?.forcePull && !options?.reconcileOnConnect)) {
       return;
     }
 
-    if (state.driveSyncStatus === 'conflict' && !options?.forcePush && !options?.forcePull) {
+    if (state.driveSyncStatus === 'conflict' && !options?.forcePush && !options?.forcePull && !options?.reconcileOnConnect) {
       return;
     }
 
@@ -307,6 +322,11 @@ export class SyncEngine {
         return;
       }
 
+      if (options?.reconcileOnConnect) {
+        await this.performPull(state, false, true);
+        return;
+      }
+
       // 3. Clean Local -> Check remote for newer edits
       if (!isDirty) {
         await this.performPull(state, false);
@@ -318,7 +338,7 @@ export class SyncEngine {
       if (!remoteRes.success) {
         if (remoteRes.error?.includes("No 'budget-data.json' found")) {
           // Brand new cloud folder -> push local immediately
-          await this.performPush(state, startMutationCount, false);
+          await this.performPush(state, startMutationCount, false, 0, false, true);
           return;
         }
         state.setDriveSyncStatus('error');
@@ -326,6 +346,7 @@ export class SyncEngine {
       }
 
       const remoteData = remoteRes.payload as Record<string, unknown>;
+      validateBudgetRestore(remoteData);
       const rawSync = (remoteData.sync || (remoteData.data as Record<string, unknown>)?.sync) as Partial<SyncMetadata> | undefined;
       const remoteRev = rawSync?.revision;
       const baseRev = getSyncBaseRevision();
@@ -338,6 +359,11 @@ export class SyncEngine {
       // If remote has identical content, avoid false conflict
       if (remoteHash && remoteHash === localHash) {
         markSynced(this.getState, { modifiedTime: remoteModified, revision: remoteRev, contentHash: localHash });
+        return;
+      }
+
+      if (!lastSyncTime && baseRev === 0) {
+        await this.handleConflictDetected(this.getState(), remoteData, remoteModified, true);
         return;
       }
 
@@ -380,7 +406,8 @@ export class SyncEngine {
     }
   }
 
-  private async performPush(state: BudgetStoreState, startMutationCount: number, forceOverwrite: boolean, retryCount = 0, isConflict = false): Promise<void> {
+  private async performPush(state: BudgetStoreState, startMutationCount: number, forceOverwrite: boolean, retryCount = 0, isConflict = false, expectMissing = false): Promise<void> {
+    await flushStorageWrites();
     const freshState = this.getState();
     const rawExport = freshState.exportJSON();
     const parsed = JSON.parse(rawExport);
@@ -389,7 +416,6 @@ export class SyncEngine {
     const uploadedRevision = getLocalSyncRevision();
     const payloadObj = {
       ...parsed,
-      version: '2.2',
       sync: {
         deviceId: getOrCreateDeviceId(),
         revision: uploadedRevision,
@@ -400,7 +426,7 @@ export class SyncEngine {
 
     const res: GoogleDriveSyncResult = await uploadBudgetToDrive(payloadObj, {
       isUserEdit: true,
-      expectedModifiedTime: forceOverwrite ? undefined : (isConflict ? (freshState.lastDriveSyncTime || 'diverged-remote-detected') : (freshState.lastDriveSyncTime || undefined)),
+      expectedModifiedTime: forceOverwrite ? undefined : expectMissing ? null : (isConflict ? (freshState.lastDriveSyncTime || 'diverged-remote-detected') : (freshState.lastDriveSyncTime || undefined)),
       forceOverwrite,
       localHash: contentHash,
     });
@@ -435,7 +461,7 @@ export class SyncEngine {
           (rawSync?.contentHash && rawSync.contentHash === loadStorage(STORAGE_KEYS.syncContentHash, ''));
 
         // If conflict was triggered purely due to stale modifiedTime but remote was our own write, heal and retry push once
-        if (isOurOwnPreviousWrite && remoteRes.modifiedTime && !forceOverwrite && retryCount === 0) {
+        if (isOurOwnPreviousWrite && remoteRes.modifiedTime && !forceOverwrite && !expectMissing && retryCount === 0) {
           console.info('[syncEngine] Recovered from self-conflict due to stale modifiedTime; updating baseline and retrying.');
           saveStorage(STORAGE_KEYS.lastDriveSync, remoteRes.modifiedTime);
           this.getState().setDriveSyncTime?.(remoteRes.modifiedTime);
@@ -453,7 +479,7 @@ export class SyncEngine {
     }
   }
 
-  private async performPull(state: BudgetStoreState, forcePull: boolean): Promise<void> {
+  private async performPull(state: BudgetStoreState, forcePull: boolean, reconcileOnConnect = false): Promise<void> {
     const startMutations = localMutationCounter;
     const wasDirty = this.getState().hasUnsyncedChanges;
     const changedDuringPull = () => localMutationCounter !== startMutations || (this.getState().hasUnsyncedChanges && !wasDirty);
@@ -465,7 +491,11 @@ export class SyncEngine {
     }
     if (!remoteRes.success) {
       if (remoteRes.error?.includes("No 'budget-data.json' found")) {
-        state.setDriveSyncStatus('synced');
+        if (reconcileOnConnect && !IS_BUDGET_PREVIEW && hasLocalBudget(this.getState())) {
+          await this.performPush(this.getState(), startMutations, false, 0, false, true);
+        } else {
+          state.setDriveSyncStatus(forcePull ? 'error' : 'synced');
+        }
         return;
       }
       state.setDriveSyncStatus('error');
@@ -476,8 +506,24 @@ export class SyncEngine {
     const remoteModified = remoteRes.modifiedTime;
     const lastSyncTime = state.lastDriveSyncTime;
 
+    if (reconcileOnConnect || (!forcePull && !lastSyncTime && getSyncBaseRevision() === 0)) {
+      validateBudgetRestore(remotePayload);
+      const remoteData = remotePayload.data || remotePayload;
+      const remoteHash = computeContentHash(remoteData);
+      const localHash = computeContentHash(JSON.parse(this.getState().exportJSON()).data);
+      if (remoteHash === localHash) {
+        const rawSync = remotePayload.sync as Partial<SyncMetadata> | undefined;
+        markSynced(this.getState, { modifiedTime: remoteModified, revision: rawSync?.revision, contentHash: localHash });
+        return;
+      }
+      if (hasLocalBudget(this.getState())) {
+        await this.handleConflictDetected(this.getState(), remotePayload, remoteModified, true);
+        return;
+      }
+    }
+
     // Check if remote already matches our baseline
-    if (!forcePull && remoteModified && lastSyncTime && remoteModified === lastSyncTime) {
+    if (!forcePull && !reconcileOnConnect && remoteModified && lastSyncTime && remoteModified === lastSyncTime) {
       state.setDriveSyncStatus('synced');
       return;
     }
@@ -544,7 +590,8 @@ export class SyncEngine {
   private async handleConflictDetected(
     state: BudgetStoreState,
     remotePayload: unknown,
-    remoteModifiedTime?: string
+    remoteModifiedTime?: string,
+    isFirstSignIn = false
   ): Promise<void> {
     const remoteObj = remotePayload as Record<string, unknown>;
     const diff = computeConflictDiffSummary(state, remoteObj);
@@ -554,6 +601,7 @@ export class SyncEngine {
       remotePayload: JSON.stringify(remotePayload),
       remoteModifiedTime,
       diffSummary: diff,
+      ...(isFirstSignIn ? { isFirstSignIn } : {}),
     });
     state.setDriveSyncStatus('conflict');
   }
@@ -614,6 +662,7 @@ export class SyncEngine {
    * Handle cross-tab BroadcastChannel storage events
    */
   public async handleIncomingStorageChange(): Promise<void> {
+    try { await flushStorageWrites(); } catch { return; }
     if (isRemoteApplyActive() || this.getState().driveSyncStatus === 'syncing') {
       pendingBroadcastHydration = true;
       return;

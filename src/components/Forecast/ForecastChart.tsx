@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useLayoutEffect, useId, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import type { CashEntry } from '../../types';
-import { DateUtils, formatWholeMoney as formatMoney } from '../../engine/dateUtils';
+import { DateUtils, formatMoney as preciseMoney, formatWholeMoney } from '../../engine/dateUtils';
 import { positionFloatingTooltip } from '../../utils/tooltipPosition';
 
 interface ForecastChartProps {
@@ -12,6 +12,7 @@ interface ForecastChartProps {
   simAmount?: number;
   simDate?: string;
   onSelectDate?: (date: string) => void;
+  variant?: 'daily';
 }
 
 interface SeriesPoint {
@@ -31,10 +32,45 @@ interface SeriesPoint {
   safeToSpend: number;
   net: number;
   isOpening?: boolean;
+  isScenario?: boolean;
   income?: number;
   expense?: number;
   incomeCount?: number;
   expenseCount?: number;
+}
+
+function DailyPointDetails({point,mode,startingCash,today,simAmount}:{point:SeriesPoint;mode:ForecastChartProps['mode'];startingCash:number;today:string;simAmount:number}){
+  const monthly=mode==='monthly'&&!point.isOpening;
+  const net=Math.round((point.balance-startingCash)*100)/100;
+  const change=(n:number)=> (n>0?'+':'')+preciseMoney(n);
+  const percent=startingCash===0?'':` (${net>0?'+':''}${(net/Math.abs(startingCash)*100).toFixed(1)}%)`;
+  const tone=(n:number)=>n<0?'daily-forecast-negative':n>0?'cal-in':'';
+  return <>
+    <header className="daily-point-heading">
+      <div><b>{point.category??point.fullLabel}</b>
+        <small>{monthly?'Monthly forecast':point.fullLabel+(point.date<today?' · Carried forward':'')}</small>
+      </div>
+      <div><small>{monthly?'Closing balance':'Projected balance'}</small>
+        <strong className={point.balance<0?'daily-forecast-negative':''}>{preciseMoney(point.balance)}</strong>
+      </div>
+    </header>
+    <dl className="daily-point-metrics">
+      {!point.isOpening&&!point.isScenario&&<div><dt>Opening balance</dt><dd>{preciseMoney(point.openingBalance)}</dd></div>}
+      {point.type&&<div><dt>{point.type==='income'?'Income':'Expense'}</dt><dd className={tone(point.delta??0)}>{change(point.delta??0)}</dd></div>}
+      {monthly&&<>
+        <div><dt>Income ({point.incomeCount??0})</dt><dd className={tone(point.income??0)}>{change(point.income??0)}</dd></div>
+        <div><dt>Expenses ({point.expenseCount??0})</dt><dd className={tone(-(point.expense??0))}>{change(-(point.expense??0))}</dd></div>
+        <div><dt>Net this month</dt><dd className={tone(point.net)}>{change(point.net)}</dd></div>
+      </>}
+      <div><dt>{point.isOpening?'Room to spend today':monthly?'Room to spend at month end':'Room to spend from here'}</dt>
+        <dd className={point.safeToSpend>0?'cal-in':''}>{preciseMoney(point.safeToSpend)}</dd></div>
+      {!point.isOpening&&<div><dt>Net from start</dt><dd className={tone(net)}>{change(net)}{percent}</dd></div>}
+      {point.isPostSim&&<>
+        {point.isScenario&&<div><dt>Test purchase amount</dt><dd className="daily-forecast-negative">{change(-simAmount)}</dd></div>}
+        <div><dt>With test purchase</dt><dd className={point.simulatedBalance<0?'daily-forecast-negative':''}>{preciseMoney(point.simulatedBalance)}</dd></div>
+      </>}
+    </dl>
+  </>;
 }
 
 // Compact axis-label formatter (12,500 -> "12.5K"). Tooltips keep full formatMoney.
@@ -59,7 +95,12 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
   simAmount = 0,
   simDate = '',
   onSelectDate,
+  variant,
 }) => {
+  const daily=variant==='daily';
+  const formatMoney=daily?preciseMoney:formatWholeMoney;
+  const [pinnedIndex,setPinnedIndex]=useState(0);
+  const scrubPointer=useRef<number|null>(null);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [wrapEl, setWrapEl] = useState<HTMLDivElement | null>(null);
@@ -69,6 +110,7 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
   }, []);
   const reactId = useId().replace(/[^a-zA-Z0-9]/g, '');
   const clipId = `fcClip-${reactId}`;
+  const areaId=`fcArea-${reactId}`,lineId=`fcLine-${reactId}`;
   const glowId = `fcGlow-${reactId}`;
 
   const [dims, setDims] = useState<{ w: number; h: number }>({ w: 1000, h: 340 });
@@ -85,6 +127,7 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
       }
     };
     measure();
+    if(typeof ResizeObserver==='undefined')return;
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
@@ -124,15 +167,25 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
       const filtered = entries
         .filter((e) => e.date && e.date <= cutoffDate)
         .sort((a, b) => {
-          const dateA = a.date < today ? today : a.date;
-          const dateB = b.date < today ? today : b.date;
+          const dateA = !daily&&a.date < today ? today : a.date;
+          const dateB = !daily&&b.date < today ? today : b.date;
           if (dateA !== dateB) return dateA < dateB ? -1 : 1;
           if (a.type !== b.type) return a.type === 'income' ? -1 : 1;
           return 0;
         });
 
       let running = totalCash;
+      let scenarioInserted=false;
+      const addScenarioPoint=()=>{
+        list.push({
+          index:list.length,date:simDate,shortLabel:new Intl.DateTimeFormat('en',{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(simDate)),
+          fullLabel:DateUtils.formatDisplayDate(simDate),category:'Test purchase',balance:running,net:0,
+          openingBalance:running,closingBalance:running,simulatedBalance:running-simAmount,isPostSim:true,isScenario:true,safeToSpend:0,
+        });
+        scenarioInserted=true;
+      };
       filtered.forEach((entry, idx) => {
+        if(daily&&isSimActive&&!scenarioInserted&&entry.date>simDate)addScenarioPoint();
         const amt = Number(entry.amount || 0);
         const delta = entry.type === 'income' ? amt : -amt;
         const prevBal = running;
@@ -144,7 +197,7 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
         const fullLabel = DateUtils.formatDisplayDate(entry.date);
 
         list.push({
-          index: idx + 1,
+          index: daily?list.length:idx+1,
           date: entry.date,
           shortLabel,
           fullLabel,
@@ -161,6 +214,7 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
           net: delta,
         });
       });
+      if(daily&&isSimActive&&!scenarioInserted)addScenarioPoint();
     } else {
       // Monthly mode
       const monthlyIncomes: Record<string, number> = {};
@@ -169,7 +223,7 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
       const monthlyExpenseCount: Record<string, number> = {};
 
       entries.forEach((entry) => {
-        const month = DateUtils.getMonthKey(entry.date);
+        const month = DateUtils.getMonthKey(daily&&entry.date<today?today:entry.date);
         if (!month) return;
         const amount = Number(entry.amount || 0);
         if (entry.type === 'income') {
@@ -183,6 +237,8 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
 
       const [startYear, startMonth] = currentYm.split('-').map(Number);
       let running = totalCash;
+      if(daily)list.push({index:0,date:today,shortLabel:'Today',fullLabel:DateUtils.formatDisplayDate(today),category:'Starting Balance',
+        openingBalance:running,closingBalance:running,balance:running,simulatedBalance:running,isPostSim:false,safeToSpend:running,net:0,isOpening:true});
 
       for (let i = 0; i < rangeMonths; i++) {
         const y = startYear + Math.floor((startMonth - 1 + i) / 12);
@@ -200,8 +256,8 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
         const fullLabel = dateObj.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
         list.push({
-          index: i,
-          date: `${monthKey}-01`,
+          index: daily?i+1:i,
+          date: daily?DateUtils.formatDate(y,m,DateUtils.getLastDayOfMonth(y,m)):`${monthKey}-01`,
           shortLabel,
           fullLabel,
           openingBalance: opening,
@@ -227,12 +283,33 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
       list[i].safeToSpend = Math.max(0, minFromRight);
     }
 
+    if(daily&&mode==='monthly'){
+      // Month-end snapshots can hide an intramonth shortfall. Use every later cash movement
+      // for the room-to-spend readout, while keeping the plotted balances monthly.
+      let balance=totalCash;
+      const chron=[...entries].filter(e=>e.date&&e.date<=cutoffDate)
+        .sort((a,b)=>a.date.localeCompare(b.date)||(a.type===b.type?0:a.type==='income'?-1:1));
+      const dailyBalances=chron.map(entry=>{
+        balance=Math.round((balance+Number(entry.amount||0)*(entry.type==='income'?1:-1))*100)/100;
+        return {date:entry.date,balance};
+      });
+      let index=dailyBalances.length-1;
+      let floor=Infinity;
+      for(let month=list.length-1;month>=0;month--){
+        const point=list[month];
+        while(index>=0&&(point.isOpening||dailyBalances[index].date>point.date))
+          floor=Math.min(floor,dailyBalances[index--].balance);
+        point.safeToSpend=Math.max(0,Math.min(point.balance,floor));
+      }
+    }
+
     // Apply simulation if active
     if (isSimActive) {
-      list.forEach((s) => {
+      const scenarioIndex=list.findIndex(point=>point.isScenario);
+      list.forEach((s,index) => {
         let isPost = false;
         if (s.date) {
-          isPost = s.date >= simDate;
+          isPost = daily?(!s.isOpening&&(mode==='entries'?index>=scenarioIndex:s.date>=simDate)):s.date>=simDate;
         }
         s.isPostSim = isPost;
         s.simulatedBalance = isPost ? s.balance - simAmount : s.balance;
@@ -240,7 +317,7 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
     }
 
     return list;
-  }, [entries, totalCash, rangeMonths, mode, today, cutoffDate, currentYm, isSimActive, simAmount, simDate]);
+  }, [entries, totalCash, rangeMonths, mode, today, cutoffDate, currentYm, isSimActive, simAmount, simDate, daily]);
 
   // Key to replay the draw-in animation whenever the underlying trajectory meaningfully changes.
   const animKey = `${mode}-${rangeMonths}-${series.length}-${isSimActive ? 'sim' : 'nosim'}`;
@@ -277,8 +354,8 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
 
   if (rawMin === rawMax) {
     if (rawMin >= 0) {
-      rawMin = 0;
       rawMax = rawMin === 0 ? 1000 : rawMin * 1.35;
+      rawMin = 0;
     } else {
       rawMin = rawMin * 1.35;
       rawMax = 0;
@@ -341,8 +418,10 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
     return d;
   };
 
-  const pathD = buildSmoothPath(points);
-  const simPathD = isSimActive ? buildSmoothPath(simPoints) : '';
+  // A smoothed curve can imply an unrecorded shortfall between two real points.
+  const buildPath=daily?(pts:{x:number;y:number}[])=>pts.map((p,i)=>`${i?'L':'M'} ${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '):buildSmoothPath;
+  const pathD = buildPath(points);
+  const simPathD = isSimActive ? buildPath(simPoints) : '';
 
   // Area under curve
   const areaD = `${pathD} L ${points[points.length - 1].x.toFixed(1)},${(padT + chartH).toFixed(1)} L ${points[0].x.toFixed(1)},${(padT + chartH).toFixed(1)} Z`;
@@ -360,8 +439,14 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
   const labelStep = Math.max(1, Math.ceil((series.length - 1) / (maxXLabels - 1)));
 
   // Active hover data
-  const activePoint = hoverIndex !== null && series[hoverIndex] ? series[hoverIndex] : null;
-  const activeCoord = hoverIndex !== null && points[hoverIndex] ? points[hoverIndex] : null;
+  const selectedIndex=hoverIndex ?? (daily?Math.min(pinnedIndex,series.length-1):null);
+  const activePoint = selectedIndex !== null ? series[selectedIndex]??null : null;
+  const activeCoord = selectedIndex !== null ? points[selectedIndex]??null : null;
+  const choose=(index:number)=>{
+    setPinnedIndex(index);
+    setHoverIndex(null);
+    if(onSelectDate)onSelectDate(series[index].date||today);
+  };
 
   const cumChange = activePoint ? activePoint.balance - totalCash : 0;
   const cumPct = totalCash !== 0 && activePoint ? ((cumChange / Math.abs(totalCash)) * 100).toFixed(1) : '0';
@@ -380,6 +465,7 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
   };
 
   return (
+   <div className={daily?'daily-forecast-widget':undefined}>
     <div ref={setWrapNode} className="forecast-line-svg-wrap" style={{ position: 'relative', width: '100%', userSelect: 'none' }}>
       <style>{`
         @keyframes fcPointIn {
@@ -411,21 +497,21 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
         .fc-tooltip-pop { animation: fcTooltipPop 0.16s ease-out both; }
       `}</style>
       <svg
-        className="forecast-line-svg"
+        className="forecast-line-svg" role={daily?'img':undefined} aria-label={daily?'Projected cash balance':undefined}
         viewBox={`0 0 ${viewBoxW} ${viewBoxH}`}
         preserveAspectRatio="none"
         style={{ width: '100%', height: '100%', display: 'block', overflow: 'hidden' }}
       >
         <defs>
-          <linearGradient id="forecastAreaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0f766e" stopOpacity="0.32" />
-            <stop offset="60%" stopColor="#0f766e" stopOpacity="0.08" />
-            <stop offset="100%" stopColor="#0f766e" stopOpacity="0.0" />
+          <linearGradient id={areaId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={daily?'var(--cal-accent)':'#0f766e'} stopOpacity="0.32" />
+            <stop offset="60%" stopColor={daily?'var(--cal-accent)':'#0f766e'} stopOpacity="0.08" />
+            <stop offset="100%" stopColor={daily?'var(--cal-accent)':'#0f766e'} stopOpacity="0.0" />
           </linearGradient>
-          <linearGradient id="forecastLineGrad" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="#0f766e" />
-            <stop offset="50%" stopColor="#14b8a6" />
-            <stop offset="100%" stopColor="#2dd4bf" />
+          <linearGradient id={lineId} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor={daily?'var(--cal-accent)':'#0f766e'} />
+            <stop offset="50%" stopColor={daily?'var(--cal-accent)':'#14b8a6'} />
+            <stop offset="100%" stopColor={daily?'var(--cal-accent)':'#2dd4bf'} />
           </linearGradient>
           <filter id={glowId} x="-35%" y="-35%" width="170%" height="170%">
             <feGaussianBlur stdDeviation="3" result="blur" />
@@ -436,7 +522,7 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
           </filter>
           <clipPath id={clipId}>
             <rect x={padL - 6} y={0} width={chartW + 12} height={viewBoxH}>
-              <animate
+              {!daily&&<animate
                 attributeName="width"
                 from="0"
                 to={chartW + 12}
@@ -445,7 +531,7 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
                 calcMode="spline"
                 keyTimes="0;1"
                 keySplines="0.22 1 0.36 1"
-              />
+              />}
             </rect>
           </clipPath>
         </defs>
@@ -518,13 +604,13 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
           )}
 
           {/* Area fill */}
-          <path className="fc-area-enter" d={areaD} fill="url(#forecastAreaGrad)" />
+          <path className="fc-area-enter" d={areaD} fill={`url(#${areaId})`} />
 
           {/* Soft glow halo beneath the trajectory line */}
           <path
             d={pathD}
             fill="none"
-            stroke="#2dd4bf"
+            stroke={daily?'var(--cal-accent)':'#2dd4bf'}
             strokeWidth="7"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -536,7 +622,7 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
           <path
             d={pathD}
             fill="none"
-            stroke="url(#forecastLineGrad)"
+            stroke={daily?'var(--cal-accent)':`url(#${lineId})`} data-daily-trajectory={daily?'true':undefined}
             strokeWidth="3"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -588,10 +674,11 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
           {points.map((pt, idx) => {
             const s = series[idx];
             const isNegative = s.balance < 0;
-            const isHovered = hoverIndex === idx;
+            const isHovered = selectedIndex === idx;
 
             // Only show labels on periodic points to prevent clutter
-            const showLabel = idx === 0 || idx === series.length - 1 || idx % labelStep === 0;
+            const showLabel = idx === 0 || idx === series.length - 1 ||
+              (idx % labelStep === 0&&(!daily||points.at(-1)!.x-pt.x>=56));
 
             return (
               <g key={idx}>
@@ -606,16 +693,16 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
                     strokeWidth="2"
                   />
                 )}
-                <circle
+                {(!daily||series.length<=38||isHovered||s.isOpening||idx===series.length-1)&&<circle
                   className="fc-point-enter"
                   cx={pt.x}
                   cy={pt.y}
                   r={isHovered ? 7 : series.length > 36 ? 3 : 4.5}
-                  fill={isNegative ? '#ef4444' : s.isOpening ? '#0f766e' : '#14b8a6'}
+                  fill={isNegative ? '#ef4444' : daily?'var(--cal-accent)':s.isOpening ? '#0f766e' : '#14b8a6'}
                   stroke="var(--surface)"
                   strokeWidth={isHovered ? 3.5 : 2}
-                  style={{ transition: 'r 0.15s ease', animationDelay: `${Math.min(idx * 0.015, 0.5)}s` }}
-                />
+                  style={{ transition: 'r 0.15s ease', animationDelay: daily?'0s':`${Math.min(idx * 0.015, 0.5)}s` }}
+                />}
 
                 {showLabel && (
                   <text
@@ -643,7 +730,7 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
               y1={padT}
               x2={activeCoord.x}
               y2={padT + chartH}
-              stroke="var(--teal)"
+              stroke={daily?'var(--cal-accent)':'var(--teal)'}
               strokeWidth="1.5"
               strokeDasharray="3 3"
               opacity="0.9"
@@ -652,7 +739,7 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
               cx={activeCoord.x}
               cy={activeCoord.y}
               r="5"
-              fill="#2dd4bf"
+              fill={daily?'var(--cal-accent)':'#2dd4bf'}
               filter={`url(#${glowId})`}
               opacity="0.95"
             />
@@ -668,27 +755,32 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
           width={chartW}
           height={chartH}
           fill="transparent"
-          style={{ cursor: 'pointer', touchAction: 'none' }}
-          onMouseMove={(e) => setHoverIndex(clientXToIndex(e.clientX))}
-          onMouseEnter={(e) => setHoverIndex(clientXToIndex(e.clientX))}
-          onMouseLeave={() => setHoverIndex(null)}
-          onClick={(e) => {
-            const idx = clientXToIndex(e.clientX);
-            if (onSelectDate) onSelectDate(series[idx].date || today);
+          data-forecast-scrub={daily?'true':undefined}
+          style={{ cursor: 'crosshair', touchAction: daily?'pan-y':'none' }}
+          onMouseMove={daily?undefined:e=>setHoverIndex(clientXToIndex(e.clientX))}
+          onMouseEnter={daily?undefined:e=>setHoverIndex(clientXToIndex(e.clientX))}
+          onMouseLeave={daily?undefined:()=>setHoverIndex(null)}
+          onClick={daily?undefined:e=>{if(onSelectDate)onSelectDate(series[clientXToIndex(e.clientX)].date||today);}}
+          onTouchStart={daily?undefined:e=>setHoverIndex(clientXToIndex(e.touches[0].clientX))}
+          onTouchMove={daily?undefined:e=>setHoverIndex(clientXToIndex(e.touches[0].clientX))}
+          onTouchEnd={daily?undefined:()=>{if(onSelectDate&&hoverIndex!==null&&series[hoverIndex])onSelectDate(series[hoverIndex].date||today);}}
+          onPointerDown={!daily?undefined:e=>{
+            if(e.pointerType==='mouse')return;
+            scrubPointer.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);
+            setHoverIndex(clientXToIndex(e.clientX));
           }}
-          onTouchStart={(e) => setHoverIndex(clientXToIndex(e.touches[0].clientX))}
-          onTouchMove={(e) => setHoverIndex(clientXToIndex(e.touches[0].clientX))}
-          onTouchEnd={() => {
-            if (onSelectDate && hoverIndex !== null && series[hoverIndex]) {
-              onSelectDate(series[hoverIndex].date || today);
-            }
+          onPointerMove={!daily?undefined:e=>{
+            if(e.pointerType==='mouse'||scrubPointer.current===e.pointerId)setHoverIndex(clientXToIndex(e.clientX));
           }}
+          onPointerLeave={!daily?undefined:e=>{if(e.pointerType==='mouse')setHoverIndex(null);}}
+          onPointerCancel={!daily?undefined:()=>{scrubPointer.current=null;setHoverIndex(null);}}
+          onPointerUp={!daily?undefined:e=>{scrubPointer.current=null;choose(clientXToIndex(e.clientX));}}
         />
       </svg>
 
       {/* Floating Glass Tooltip — rendered into a portal, positioned in real screen
           pixels off the wrap's bounding box, so no ancestor's overflow:hidden can clip it */}
-      {activePoint && activeCoord && wrapEl && createPortal(
+      {activePoint && activeCoord && wrapEl && (!daily||hoverIndex!==null) && createPortal(
         (() => {
           const rect = wrapEl.getBoundingClientRect();
           const leftPct = (activeCoord.x / viewBoxW) * 100;
@@ -698,7 +790,7 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
           return (
         <div
           key={hoverIndex}
-          className="forecast-tooltip fc-tooltip-pop"
+          className={`forecast-tooltip fc-tooltip-pop${daily?' daily-forecast-tooltip':''}`}
           ref={(node) => {
             if (!node) return;
             const placeTooltip = () => {
@@ -743,7 +835,8 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
             display: 'block',
           }}
         >
-          {activePoint.isOpening ? (
+          {daily?<DailyPointDetails point={activePoint} mode={mode} startingCash={totalCash} today={today} simAmount={simAmount}/>
+          :activePoint.isOpening ? (
             <>
               <div className="forecast-tooltip-title">
                 <span>Starting Balance</span>
@@ -764,6 +857,8 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
                 <span>{activePoint.fullLabel}</span>
               </div>
             </>
+          ) : activePoint.isScenario ? (
+            <div className="forecast-tooltip-title">Test purchase · {activePoint.fullLabel}</div>
           ) : mode === 'entries' ? (
             <>
               <div className="forecast-tooltip-title">
@@ -817,12 +912,12 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
                   {formatMoney(activePoint.balance)}
                 </strong>
               </div>
-              <div className="forecast-tooltip-row sub">
+              {!daily&&<div className="forecast-tooltip-row sub">
                 <span>Safe-to-Spend Here:</span>
                 <strong style={{ color: activePoint.safeToSpend > 0 ? '#10b981' : '#ef4444' }}>
                   {formatMoney(activePoint.safeToSpend)}
                 </strong>
-              </div>
+              </div>}
               <div className="forecast-tooltip-row sub">
                 <span>Forecast Income ({activePoint.incomeCount || 0}):</span>
                 <span style={{ color: '#10b981', fontWeight: 600 }}>+{formatMoney(activePoint.income || 0)}</span>
@@ -840,7 +935,7 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
             </>
           )}
 
-          {isSimActive && activePoint.isPostSim && (
+          {!daily && isSimActive && activePoint.isPostSim && (
             <div className="forecast-tooltip-row sub" style={{ borderTop: '1px dashed rgba(245, 158, 11, 0.4)', marginTop: '5px', paddingTop: '4px' }}>
               <span style={{ color: '#f59e0b', fontWeight: 600 }}>With Test Spend (-{formatMoney(simAmount)}):</span>
               <strong style={{ color: activePoint.simulatedBalance < 0 ? '#ef4444' : '#f59e0b' }}>
@@ -854,5 +949,16 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
         document.body
       )}
     </div>
+    {daily&&activePoint&&<div className="daily-forecast-selection">
+      <label className="daily-scrub-control">Explore {mode==='monthly'?'months':'entries'}
+        <input type="range" min="0" max={series.length-1} value={selectedIndex??0} disabled={series.length<2}
+         aria-valuetext={activePoint.fullLabel+(activePoint.category?' · '+activePoint.category:'')}
+         onChange={e=>choose(Number(e.target.value))}/>
+      </label>
+      <section className="daily-forecast-readout" aria-label="Selected forecast details" data-selected-balance={activePoint.balance}>
+        <DailyPointDetails point={activePoint} mode={mode} startingCash={totalCash} today={today} simAmount={simAmount}/>
+      </section>
+    </div>}
+   </div>
   );
 };

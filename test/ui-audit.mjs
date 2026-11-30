@@ -60,6 +60,7 @@ async function ensureServer(port = 5173) {
 }
 
 async function launchBrowser() {
+  if (process.env.BUDGET_CHROMIUM_PATH) return chromium.launch({executablePath:process.env.BUDGET_CHROMIUM_PATH,headless:true});
   try {
     return await chromium.launch({ headless: true });
   } catch {
@@ -171,12 +172,12 @@ async function run() {
     await page.waitForFunction((theme) => document.documentElement.dataset.theme === theme, auditTheme, { timeout: 5000 });
     await page.waitForTimeout(300);
 
-    const tabs = ['dashboard', 'deficits', 'cashflow', 'history', 'accounts', 'storage', 'jobs', 'rates'];
-    const primaryMobileLabels = { dashboard: 'Home', cashflow: 'Cashflow', accounts: 'Accounts' };
-    const moreViewLabels = { deficits: 'Deficits', history: 'History', storage: 'Storage', jobs: 'Jobs', rates: 'Rates' };
+    const tabs = ['dashboard', 'deficits', 'cashflow', 'history', 'accounts', 'storage', 'jobs', 'rates', 'cards', 'tools'];
+    const primaryMobileLabels = { dashboard: 'Home', cashflow: 'Cashflow', cards: 'Cards' };
+    const moreViewLabels = { deficits: 'Deficits', history: 'History', storage: 'Assets', jobs: 'Jobs', rates: 'Rates', accounts: 'Accounts', tools: 'Tools' };
 
     for (const tab of tabs) {
-      if (vp.width > 768) {
+      if (vp.width > 980) {
         const sidebarButton = page.locator(`.sidebar button[data-view="${tab}"]`);
         await sidebarButton.click();
       } else if (primaryMobileLabels[tab]) {
@@ -263,13 +264,21 @@ async function run() {
         if (tab === 'history') {
           await page.getByRole('tab', { name: 'Transactions', exact: true }).click();
         }
+        if (tab === 'history') {
+          const actions = page.getByRole('columnheader', {name:'Actions',exact:true});
+          assert.equal(await actions.count(),0);
+          await page.getByRole('button',{name:/Admin Mode: Locked/}).click();
+          assert.equal(await actions.count(),1);
+          await page.getByRole('button',{name:/Admin Mode: Active/}).click();
+          assert.equal(await actions.count(),0);
+        }
         const ledgerName = tab === 'history' ? 'History transactions' : 'Cash Flow ledger';
         const ledger = page.getByRole('region', { name: ledgerName });
         const headers = await ledger.locator(':scope > table > thead th').evaluateAll((cells) =>
           cells.filter((cell) => cell.getBoundingClientRect().width > 0).map((cell) => cell.textContent.trim())
         );
         assert.deepEqual(headers, tab === 'history'
-          ? ['Date', 'Category', 'Account', 'Type', 'Source', 'Forecast', 'Actual', 'Variance', 'Actions']
+          ? ['Date', 'Category', 'Account', 'Type', ...(vp.width >= 1800 ? ['Source'] : []), 'Forecast', 'Actual', 'Variance']
           : ['Date', 'Category', 'Account', ...(vp.width >= 1500 ? ['Type'] : []),
             ...(vp.width >= 1800 ? ['Source'] : []), 'Amount', 'Actual', 'Balance After'],
         `${vp.name}/${tab} must show the expected ledger columns`);
@@ -282,7 +291,7 @@ async function run() {
         assert.equal(elementBounds.chartLabelsOverlap, false, `${vp.name} Dashboard forecast date labels overlap`);
       }
 
-      await page.screenshot({
+      if (process.env.BUDGET_AUDIT_NO_SCREENSHOTS !== '1') await page.screenshot({
         path: path.join(screenshotDir, `${shotPrefix}${vp.name}-${tab}.png`),
         fullPage: true
       });
@@ -323,31 +332,34 @@ async function run() {
         return Boolean(dialog && dialog.contains(document.activeElement));
       });
       assert.equal(entryDialogKeepsFocus, true, 'Tab navigation should remain inside the entry dialog');
-      await page.screenshot({ path: path.join(screenshotDir, `${shotPrefix}desktop-modal-entry.png`) });
+      if (process.env.BUDGET_AUDIT_NO_SCREENSHOTS !== '1') await page.screenshot({ path: path.join(screenshotDir, `${shotPrefix}desktop-modal-entry.png`) });
       await closeModal();
       assert.equal(
         await page.evaluate(() => document.activeElement?.getAttribute('data-view')),
-        'rates',
+        tabs.at(-1),
         'Closing the entry dialog should return focus to its launcher context'
       );
 
       // Test Manage Data Tools Modal
       await page.click('#openDataToolsBtn');
       await page.waitForTimeout(300);
-      await page.screenshot({ path: path.join(screenshotDir, `${shotPrefix}desktop-modal-tools.png`) });
+      if (process.env.BUDGET_AUDIT_NO_SCREENSHOTS !== '1') await page.screenshot({ path: path.join(screenshotDir, `${shotPrefix}desktop-modal-tools.png`) });
       await closeModal();
 
       // Test Take Loan Modal
       await page.click('#addLoanBtn');
       await page.waitForTimeout(300);
-      await page.screenshot({ path: path.join(screenshotDir, `${shotPrefix}desktop-modal-loan.png`) });
+      if (process.env.BUDGET_AUDIT_NO_SCREENSHOTS !== '1') await page.screenshot({ path: path.join(screenshotDir, `${shotPrefix}desktop-modal-loan.png`) });
       await closeModal();
 
-      // Test Gist Sync Modal
-      await page.click('#gistSyncBtn');
-      await page.waitForTimeout(300);
-      await page.screenshot({ path: path.join(screenshotDir, `${shotPrefix}desktop-modal-gist.png`) });
-      await closeModal();
+      // The hosted private preview intentionally exposes no Drive sign-in.
+      const drive = page.locator('#gistSyncBtn');
+      if (await drive.isVisible()) {
+        await drive.click();
+        await page.waitForTimeout(300);
+        if (process.env.BUDGET_AUDIT_NO_SCREENSHOTS !== '1') await page.screenshot({ path: path.join(screenshotDir, `${shotPrefix}desktop-modal-gist.png`) });
+        await closeModal();
+      }
     }
 
     if (vp.width <= 768) {
@@ -369,7 +381,7 @@ async function run() {
       assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'More views');
 
       if (vp.width <= 360) {
-        const addExpenseButton = page.getByRole('button', { name: 'Add Expense' });
+        const addExpenseButton = page.getByRole('navigation', { name: 'Mobile primary navigation' }).getByRole('button', { name: 'Add expense', exact: true });
         await addExpenseButton.click();
         const entryDialog = page.getByRole('dialog', { name: 'Add Expense' });
         await entryDialog.waitFor({ state: 'visible' });

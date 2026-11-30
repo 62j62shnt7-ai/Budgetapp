@@ -1,5 +1,7 @@
 # Budget Control UI Migration Design
 
+> Historical design or implementation record. For the shipped Daily workspace and current checks, see the [release checklist](../../calendar-migration-checklist.md).
+
 ## Intent
 
 Bring the visual direction of the Budget Control Sites demo into the existing React app. The app should feel like one cohesive product: a dark, calm finance workspace with compact cards, clear financial hierarchy, indigo navigation states, and restrained status colors. People should keep using the same budget features and seeing their real app data.

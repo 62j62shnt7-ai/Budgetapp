@@ -9,10 +9,7 @@ This file provides context and operational rules for AI agents working in this r
 ## 1. Project Overview & Tech Stack
 * **Framework:** React 19 (`react`, `react-dom`) + TypeScript ~6.0 + Vite 8
 * **State Management:** Zustand 5 (`src/store/useBudgetStore.ts`)
-* **Styling:** Vanilla CSS, no Tailwind. Two layers, both imported by `src/main.tsx` in this order:
-  1. `src/styles/base.css` — **legacy base layer**. Defines the original design tokens and component defaults. Rarely edited.
-  2. `src/index.css` — **live theme + override layer**. Loaded last, so it wins the cascade at equal specificity. This is where current design tokens and modern glassmorphism live, and it is where you should normally work.
-  Because `src/index.css` re-declares selectors that already exist in `src/styles/base.css`, both files contain `!important` rules. Prefer adding to `src/index.css` and **do not add new `!important`** unless overriding an inline style or a third-party default.
+* **Styling:** Vanilla CSS. Load order in `src/main.tsx`: `styles/base.css` (legacy defaults), `index.css` (shared theme and dialogs), `styles/calendar.css` (workspace), then `styles/daily.css` (Daily skin). Keep constraints in the narrowest layer. Avoid new `!important` rules.
 * **Icons:** `lucide-react` (named imports only, so unused icons tree-shake)
 * **Linter:** `oxlint` (`npm run lint`)
 * **Testing:** `tsx` for engine/store suites, raw Playwright (`playwright` package, no `@playwright/test` runner) for UI
@@ -20,12 +17,13 @@ This file provides context and operational rules for AI agents working in this r
 ---
 
 ## 2. Directory Structure Map
-Verified against the repository. `src/` contains 74 `.ts`/`.tsx` files at commit `9ace497`; the map groups components by feature.
+The map groups current and retained legacy components by feature.
 
 ```
 src/
 ├── components/               # Feature-based UI components
 │   ├── Accounts/             # AccountsView — bank/cash balances, CD maturity
+│   ├── Calendar/            # Active Daily workspace: Today (DailyToday), cash outlook, cards, ledgers (InlinePayment), settings and planning
 │   ├── Cashflow/             # CashflowView (largest view) + SalaryStructure/Installments/ExpenseMix sections
 │   ├── Common/               # Modal, ErrorBoundary, UndoToast (showAppNotice/requestAppConfirm), LedgerFilterBar, DriveReconnectBanner
 │   ├── Dashboard/            # DashboardView — net worth, health index, forecast chart
@@ -72,10 +70,12 @@ src/
 ├── types/
 │   └── index.ts              # Central type definitions, interfaces, union types
 ├── styles/
-│   └── base.css              # Legacy base stylesheet (design tokens + component defaults)
+│   ├── base.css              # Legacy base stylesheet (design tokens + component defaults)
+│   ├── calendar.css          # Active workspace render tree and reusable design tokens
+│   └── daily.css             # Daily palette, Today, bottom navigation and inline payments
 ├── index.css                 # Live theme & override stylesheet
 ├── App.tsx                   # Shell: tab switch, modal orchestration, sync/rate effects, shortcuts
-├── main.tsx                  # Entry point: StrictMode + ErrorBoundary, imports both stylesheets
+├── main.tsx                  # Entry point: StrictMode + ErrorBoundary, imports the shared and Daily styles
 └── utils/
     ├── affectedRecords.ts    # Linked-record discovery & cascading delete/clear option builders
     ├── appRefresh.ts         # Service-worker cache purge / update refresh
@@ -132,13 +132,8 @@ test/                         # See section 4 — wired individually into npm sc
 * Run `npx tsc -b` before finalizing changes to guarantee 0 compiler errors.
 
 ### D. Styling & UI Conventions
-* Current UI (through `9ace497`) uses shared page titles in `Layout/Topbar.tsx`; avoid reintroducing duplicate page headers in individual views. Per-view workspace overrides and compact dashboard spacing live near the end of `src/index.css`. Reuse current tokens such as `--bg-surface`, `--border-subtle`, and `--font-heading` after verifying their definitions.
-* Design tokens are split across the two stylesheets: the block in `src/styles/base.css` establishes the base palette, and `src/index.css` adds the live theme tokens plus `data-theme` overrides. Read the token before inventing a value:
-  ```bash
-  grep -n -- "--accent\b\|--glass-bg\b\|--border-color\b" src/index.css src/styles/base.css
-  ```
-  Names referenced in older notes (for example `--bg-primary`) may no longer exist — verify before use.
-* **Work in `src/index.css`** for new styles; it loads after `src/styles/base.css` and therefore wins at equal specificity.
+* Daily page titles and navigation live in `Calendar/CalendarWorkspace.tsx`. Use Daily tokens for workspace changes and keep shared dialog backdrops dim-only. Open new dialogs through `Common/Modal`.
+* CSS loads in the order described above. Use `src/styles/daily.css` for Daily-only styles. Keep shared styles in the appropriate shared layer.
 * Do not introduce arbitrary inline styles or external CSS libraries. The inline styles that survive today are mostly dynamic values (computed gradients, per-row severity colors) — prefer a class if the value is static.
 * Make interactive non-button elements keyboard accessible: `role`, `tabIndex={0}`, and an `onKeyDown` handling Enter/Space, matching the existing `history-summary-clickable-row` pattern.
 
@@ -160,23 +155,9 @@ To avoid breaking runtime errors and maintain test parity:
 2. **Type Check:** `npm run typecheck`
 3. **Lint Check:** `npm run lint`
 
-`npm test` includes math, migration safety, user JSON, affected records, undo/redo, loan scaling, storage adapter, and sync engine suites.
+`npm test` uses synthetic fixtures for math, storage, migration, backup round-trip, undo/redo and sync. `npm run build` runs those tests and type-checking before creating `dist/`.
 
-Additional suites that exist but are **not** part of `npm test` — run them when you touch their area:
-
-| Command | Covers |
-| --- | --- |
-| `node test/testReviewBrowser.mjs` | Targeted synthetic regressions; requires Vite on localhost:5174 (external requests blocked) |
-| `npm run test:ui` | Playwright visual/UI audit against a Vite dev server (spawns its own if port 5173 is free) |
-| `npx tsx test/universalAuditRunner.mjs` | Universal domain audit runner against live real-world payload (`test/audit_user_data.json`) |
-| `npx tsx test/testCreditSettlementModal.mjs` | Credit settlement modal |
-| `node test/test-jobs-playwright.mjs` | Jobs flows via Playwright |
-| `npm run score` | `healthReport.mjs` — health-score report |
-
-Notes:
-* `npm run build` runs `npm test`, `npm run typecheck`, then `vite build`. CI (`.github/workflows/deploy.yml`) runs `lint` + `build` only, so the Playwright suites are **not** gated.
-* `playwright.config.ts` matches `*.spec.*` files and imports `@playwright/test`, which is not installed — `npx playwright test` therefore fails. The browser suites under `test/` are standalone scripts meant to be run with `npx tsx` / `node`, as in the table above.
-* Engine/store `.mjs` suites that import TypeScript sources use `tsx`; standalone browser scripts can use `node` as shown above. Plain `node test/verifyMath.mjs` fails to resolve extensionless `.ts` imports.
+After `npx playwright install chromium`, run `npm run test:stabilization-ui` (atomic persistence, recovery and offline reload) and `npm run test:ui` (Daily mobile and desktop workflows and filters). The GitHub PR workflow runs these and a separate Drive-enabled isolated preview dismissal test. Use `node --import tsx` for standalone engine/store suites. Never place a real backup in the branch or build artifact. See [release checklist](docs/calendar-migration-checklist.md).
 
 ---
 

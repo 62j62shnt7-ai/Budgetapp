@@ -1,3 +1,4 @@
+import type { WorkspacePreferences } from '../Layout/workspacePreferences';
 import React, { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore } from '../../store/useBudgetStore';
@@ -5,6 +6,8 @@ import { formatMoney } from '../../engine/dateUtils';
 import { formatNativeCurrency, inferAssetLocation, storageValue } from '../../engine/currency';
 import { ArrowRightLeft, Coins, Landmark, Banknote, Lock, Unlock } from 'lucide-react';
 import { StorageTransferModal } from '../Modals/StorageTransferModal';
+import { requestAppConfirm, showAppNotice } from '../Common/UndoToast';
+import { confirmStorageWrites } from '../../utils/storageAdapter';
 import { StorageFxModal } from '../Modals/StorageFxModal';
 
 // Preferred display order; any other configured account is appended automatically.
@@ -48,7 +51,7 @@ const AccountBalanceInput: React.FC<{
   );
 };
 
-export const AccountsView: React.FC = () => {
+export const AccountsView: React.FC<{ onOpenSetup?: () => void; preferences?: WorkspacePreferences }> = ({ onOpenSetup, preferences }) => {
   const { accounts, updateAccountBalance, transferAccountFunds, storageAssets, rates, navigateTo, instapayFeeConfig, updateInstaPayFeeConfig } = useBudgetStore(
     useShallow((state) => ({
       accounts: state.accounts,
@@ -65,6 +68,7 @@ export const AccountsView: React.FC = () => {
   const [transferFrom, setTransferFrom] = useState<string>('');
   const [transferTo, setTransferTo] = useState<string>('');
   const [transferAmount, setTransferAmount] = useState<string>('');
+  const [transferSaving, setTransferSaving] = useState(false);
   const [transferSuccess, setTransferSuccess] = useState<string | null>(null);
   const [feeRatePercent, setFeeRatePercent] = useState(String(instapayFeeConfig.rate * 100));
   const [feeMinimum, setFeeMinimum] = useState(String(instapayFeeConfig.minimum));
@@ -120,31 +124,49 @@ export const AccountsView: React.FC = () => {
     setFeeConfigMessage('Fee rule saved. It applies to new payments only.');
   };
 
-  const handleTransfer = (e: React.FormEvent) => {
+  const handleTransfer = async (e: React.FormEvent) => {
     e.preventDefault();
-    const amt = Number(transferAmount);
-    if (!amt || amt <= 0) return;
+    const amt = Math.round(Number(transferAmount) * 100) / 100;
+    if (transferSaving || !Number.isFinite(amt) || amt <= 0) return;
     if (activeFrom === activeTo) return;
 
     const fromAcc = accounts[activeFrom];
     const toAcc = accounts[activeTo];
     if (!fromAcc || !toAcc) return;
 
+    if (fromAcc.balance < amt && !await requestAppConfirm({
+      title: 'Insufficient source balance',
+      message: `${fromAcc.name} has ${formatMoney(fromAcc.balance)}. This transfer will make its balance negative.`,
+      confirmLabel: 'Transfer anyway',
+      tone: 'warning',
+    })) return;
     const success = transferAccountFunds(activeFrom, activeTo, amt);
-    if (success) {
+    if (!success) return;
+    setTransferAmount('');
+    setTransferSuccess(null);
+    setTransferSaving(true);
+    try {
+      await confirmStorageWrites();
       setTransferSuccess(`Successfully transferred ${formatMoney(amt)} from ${fromAcc.name} to ${toAcc.name}`);
-      setTransferAmount('');
       setTimeout(() => setTransferSuccess(null), 4000);
+    } catch {
+      showAppNotice('The transfer has not been saved. Use Retry saving rather than submitting it again.', 'danger');
+    } finally {
+      setTransferSaving(false);
     }
   };
 
+  const transferHistory = Object.values(accounts).flatMap(account => account.transfers ?? [])
+    .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt));
+  const reversedTransfers = new Set(transferHistory.map(transfer => transfer.reversalOf).filter(Boolean));
   return (
     <section className="view accounts-phase-three" id="accounts" style={{ display: 'block' }}>
       <div className="content-grid">
         {/* Account Settings Panel */}
         <section className="panel">
           <div className="panel-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ margin: 0 }}>Account Settings</h3>
+            <h3 style={{ margin: 0 }}>Operating accounts</h3>
+            {onOpenSetup && <button type="button" className="ghost-button" onClick={onOpenSetup}>Account setup</button>}
           </div>
           <div id="accountsList" className="stack-list" style={{ marginTop: '12px' }}>
             {displayedAccounts.map(([id, acc]) => {
@@ -172,7 +194,7 @@ export const AccountsView: React.FC = () => {
                         >
                           {acc.name}
                         </strong>
-                        <span className="account-subtitle">Liquid Operating Account</span>
+                        <span className="account-subtitle">{preferences?.primaryBank === id ? 'Primary bank' : preferences?.secondaryBank === id ? 'Secondary bank' : 'Liquid operating account'}</span>
                       </div>
                     </div>
                     <div className="account-balance-input-wrap">
@@ -333,25 +355,56 @@ export const AccountsView: React.FC = () => {
                 className="form-input"
                 type="number"
                 inputMode="decimal"
-                min="1"
-                step="1"
+                min="0.01"
+                step="0.01"
                 placeholder="e.g. 5000"
                 value={transferAmount}
                 onChange={(e) => setTransferAmount(e.target.value)}
                 required
               />
             </label>
-            <button className="primary-button transfer-submit-btn" type="submit">
+            <button className="primary-button transfer-submit-btn" type="submit" disabled={transferSaving}>
               <ArrowRightLeft size={15} style={{ marginRight: '6px' }} />
-              <span>Transfer EGP Funds</span>
+              <span>{transferSaving ? 'Saving…' : 'Transfer EGP Funds'}</span>
             </button>
             {transferSuccess && (
-              <div className="transfer-success-msg">
+              <div className="transfer-success-msg" role="status">
                 ✓ {transferSuccess}
               </div>
             )}
           </form>
 
+          <details>
+            <summary>Transfer history</summary>
+            <ul className="stack-list">
+              {transferHistory.map(transfer => <li key={transfer.id}>
+                  {new Date(transfer.recordedAt).toLocaleDateString()} · {accounts[transfer.from]?.name ?? transfer.from}
+                  {' → '}{accounts[transfer.to]?.name ?? transfer.to} · {formatMoney(transfer.amount)}
+                  {transfer.reversalOf ? ' (reversal)' : reversedTransfers.has(transfer.id) ? ' (reversed)' : (
+                    <button type="button" className="ghost-button" disabled={transferSaving} onClick={async () => {
+                      if (!await requestAppConfirm({
+                        title: 'Reverse this transfer?', message: 'Record an opposite transfer. This only changes Budgetapp; it does not move money at the bank.',
+                        confirmLabel: 'Record reversal', tone: 'warning',
+                      })) return;
+                      if (!useBudgetStore.getState().reverseAccountTransfer(transfer.id)) {
+                        showAppNotice('This transfer could not be reversed.', 'danger');
+                        return;
+                      }
+                      setTransferSuccess(null);
+                      setTransferSaving(true);
+                      try {
+                        await confirmStorageWrites();
+                        showAppNotice('Transfer reversal saved.', 'success');
+                      } catch {
+                        showAppNotice('The reversal has not been saved. Use Retry saving rather than recording it again.', 'danger');
+                      } finally {
+                        setTransferSaving(false);
+                      }
+                    }}>Reverse</button>
+                  )}
+                </li>)}
+            </ul>
+          </details>
           {/* Foreign Currency Actions */}
           <div style={{ marginTop: '16px', borderTop: '1px dashed var(--line)', paddingTop: '14px' }}>
             <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--muted)', display: 'block', marginBottom: '8px' }}>

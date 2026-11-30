@@ -1,5 +1,7 @@
 # Budget UI Migration Phase 2 Implementation Plan
 
+> Historical design or implementation record. For the shipped Daily workspace and current checks, see the [release checklist](../../calendar-migration-checklist.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Bring Deficits, Cash Flow, and History closer to the approved Sites demo visual system while adapting legacy layouts where the demo provides a clearer experience.

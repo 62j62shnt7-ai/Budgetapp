@@ -20,7 +20,7 @@ export async function executeAppRefresh(): Promise<void> {
     // 2. Purge all Service Worker CacheStorage
     if ('caches' in window) {
       const cacheNames = await caches.keys();
-      await Promise.all(cacheNames.map((name) => caches.delete(name)));
+      await Promise.all(cacheNames.filter(name => name.startsWith('budget-control-')).map((name) => caches.delete(name)));
     }
 
     // 3. Trigger active Service Worker update

@@ -40,7 +40,8 @@ export interface JobFinancials {
 }
 
 export function calculateJobFinancials(job: JobItem, rates: RatesData): JobFinancials {
-  const type = job.type || (job.rateType === 'fixed' ? 'lumpsum' : 'daily_rate');
+  const type = job.type === 'fixed' ? 'lumpsum' :
+    job.type || (job.rateType === 'fixed' ? 'lumpsum' : job.rateType === 'hourly' ? 'hourly' : 'daily_rate');
   const currency = normalizeCurrencyCode(job.currency) || 'USD';
   const resolvedRate = getCurrencyRate(rates, currency);
   // A currency the rate table does not know must not be treated as parity with
@@ -64,7 +65,7 @@ export function calculateJobFinancials(job: JobItem, rates: RatesData): JobFinan
   const totalPaid = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
   let grossFee = 0;
-  if (type === 'daily_rate' || job.rateType === 'daily') {
+  if (type === 'daily_rate') {
     const defaultRate = Number(job.dailyRate) || Number(job.rateAmount) || 0;
     if (daysWorked.length > 0) {
       grossFee = daysWorked.reduce((sum, d) => {
@@ -75,7 +76,7 @@ export function calculateJobFinancials(job: JobItem, rates: RatesData): JobFinan
     } else {
       grossFee = Number(job.lumpSumAmount) || Number(job.forecastAmount) || 0;
     }
-  } else if (job.rateType === 'hourly') {
+  } else if (type === 'hourly') {
     const rate = Number(job.rateAmount) || 0;
     if (totalLoggedHours > 0) {
       grossFee = rate * totalLoggedHours;

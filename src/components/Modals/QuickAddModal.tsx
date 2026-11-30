@@ -387,13 +387,15 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     ];
 
     const navViews: Array<{ id: ViewTab; label: string; subtitle: string; icon: React.ReactNode }> = [
-      { id: 'dashboard', label: 'Go to Dashboard', subtitle: 'Net worth, health index, and forecast trajectory', icon: <LayoutDashboard size={16} /> },
-      { id: 'deficits', label: 'Go to Deficits', subtitle: 'Deficit spells, overdue obligations, and credit solvency', icon: <AlertTriangle size={16} /> },
-      { id: 'cashflow', label: 'Go to Cash Flow', subtitle: 'Forecast ledger, salary matrix, and installments', icon: <TrendingUp size={16} /> },
-      { id: 'history', label: 'Go to History', subtitle: 'Settled monthly summaries and category analytics', icon: <History size={16} /> },
+      { id: 'cards', label: 'Go to Card cycles', subtitle: 'Card dues and settlement', icon: <CreditCard size={16} /> },
+      { id: 'tools', label: 'Go to Workspace', subtitle: 'Backup, sync, and settings', icon: <Search size={16} /> },
+      { id: 'dashboard', label: 'Go to Runway', subtitle: 'Projected cash and upcoming card bills', icon: <LayoutDashboard size={16} /> },
+      { id: 'deficits', label: 'Go to Shortfalls', subtitle: 'Deficit spells, overdue obligations, and credit solvency', icon: <AlertTriangle size={16} /> },
+      { id: 'cashflow', label: 'Go to Cash Flow Plan', subtitle: 'Forecast ledger, salary matrix, and installments', icon: <TrendingUp size={16} /> },
+      { id: 'history', label: 'Go to Journal', subtitle: 'Recorded actuals and monthly review', icon: <History size={16} /> },
       { id: 'accounts', label: 'Go to Accounts', subtitle: 'Bank balances and inter-account transfers', icon: <Landmark size={16} /> },
-      { id: 'storage', label: 'Go to Storage', subtitle: 'Foreign currency reserves and gold holdings', icon: <Coins size={16} /> },
-      { id: 'jobs', label: 'Go to Jobs', subtitle: 'Client projects, logged shifts, and invoicing', icon: <Briefcase size={16} /> },
+      { id: 'storage', label: 'Go to Assets', subtitle: 'Foreign currency reserves and gold holdings', icon: <Coins size={16} /> },
+      { id: 'jobs', label: 'Go to Projects', subtitle: 'Client projects, logged shifts, and invoicing', icon: <Briefcase size={16} /> },
       { id: 'rates', label: 'Go to Rates', subtitle: 'Live FX exchange rates and gold valuations', icon: <ArrowLeftRight size={16} /> },
     ];
 

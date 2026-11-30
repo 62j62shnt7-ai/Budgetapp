@@ -23,8 +23,9 @@ import { DateUtils, formatWholeMoney as formatMoney, formatLastUpdated } from '.
 import { ForecastChart } from '../Forecast/ForecastChart';
 import {
   CreditCard,
-  CheckCircle2,
   Clock,
+  ArrowUpRight,
+  CheckCircle2,
   Target,
   AlertTriangle,
   AlertOctagon,
@@ -39,6 +40,7 @@ import {
   getCriticalFundingAlerts,
 } from '../../engine/creditDueAlerts';
 import type { CreditDueFundingAlert } from '../../types';
+import type { PrimaryCard } from '../Layout/workspacePreferences';
 
 import { useForecastCandidates } from '../../hooks/useForecastCandidates';
 
@@ -52,10 +54,12 @@ const RatesLastUpdatedBadge: React.FC<{ lastFetched?: string | null }> = ({ last
 };
 
 interface DashboardViewProps {
+  cardsOnly?: boolean;
+  primaryCard?: PrimaryCard;
   onOpenTransferModal?: (from?: string, to?: string, amount?: number, reason?: string) => void;
 }
 
-export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenTransferModal }) => {
+export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenTransferModal, cardsOnly = false, primaryCard }) => {
   const {
     rates,
     accounts,
@@ -294,8 +298,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenTransferModa
       }
     }
 
+    const FundingControl = canTransferAny ? 'button' : 'div';
     return (
-      <div
+      <FundingControl
+        type={canTransferAny ? "button" : undefined}
         className={`credit-funding-card-pill ${canCover ? (isClose ? 'is-transfer-warning' : 'is-transfer-notice') : hasPartialSource ? 'is-partial-transfer' : 'is-shortfall'}`}
         style={{
           display: 'flex',
@@ -330,7 +336,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenTransferModa
             Transfer →
           </span>
         )}
-      </div>
+      </FundingControl>
     );
   };
 
@@ -598,8 +604,604 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenTransferModa
 
   const remediationAdvice = remediationData?.legacyText || '';
 
+  const upcomingCards = [
+    { id: 'cib', name: 'CIB', due: cibTotal, current: cibThisMonth, next: cibNextMonth, date: cibDueDate, month: activeCibMonth, funding: cibFundingAlert },
+    { id: 'hsbc', name: 'HSBC', due: hsbcTotal, current: hsbcThisMonth, next: hsbcNextMonth, date: hsbcDueDate, month: activeHsbcMonth, funding: hsbcFundingAlert },
+  ];
+  const nearestDate = upcomingCards.filter(card => card.due > 0 && card.date).map(card => card.date!).sort()[0];
+  const renderCards = (showCycles: boolean) => (
+    <div className={`workspace-card-list ${showCycles ? 'workspace-card-list-detailed' : ''}`}>
+      {upcomingCards.map(card => {
+        const openCycle = (month: string) => navigateTo('cashflow', {
+          category: `${card.name} Credit Due`, month, highlightId: `credit-settlement-${card.id}-${month}`,
+        });
+        const isNext = Boolean(nearestDate && card.due > 0 && card.date === nearestDate);
+        return (
+          <article key={card.id} className={`workspace-card workspace-card-${card.id}`}>
+            <div className="workspace-card-face">
+              <div className="workspace-card-top">
+                <CreditCard size={19} aria-hidden="true" />
+                <h3>{card.name} Credit Card</h3>
+                {isNext && <span>Due first</span>}
+              </div>
+              <strong id={`${card.id}CreditDue`}>{formatMoney(card.due)}</strong>
+              <p id={`${card.id}CreditBadge`}>{card.due > 0 && card.date ? `Due ${DateUtils.formatDisplayDate(card.date)}` : 'No dues pending'}
+                {primaryCard === card.id && <> · Primary card</>}
+              </p>
+              <button className="workspace-card-link" type="button" onClick={() => openCycle(card.month)} aria-label={`View ${card.name} due in Cash Flow`}>
+                <ArrowUpRight size={19} aria-hidden="true" />
+              </button>
+            </div>
+            {card.due > 0 && renderFundingPill(card.funding)}
+            {showCycles && <div className="workspace-card-cycles">
+              <button className="ghost-button" type="button" onClick={() => openCycle(currentYm)}>
+                <span id={`${card.id}CurrentMonthLabel`}>{monthLabel(currentYm, 'THIS MO')}</span>
+                <strong id={`${card.id}CurrentDue`}>{card.current > 0 ? formatMoney(card.current) : '0 EGP · Settled'}</strong>
+              </button>
+              <button className="ghost-button" type="button" onClick={() => openCycle(nextYm)}>
+                <span id={`${card.id}NextMonthLabel`}>{monthLabel(nextYm, 'NEXT MO')}</span>
+                <strong id={`${card.id}NextDue`}>{formatMoney(card.next)}</strong>
+              </button>
+            </div>}
+          </article>
+        );
+      })}
+    </div>
+  );
+
+  if (cardsOnly) return (
+    <section className="view workspace-card-page" id="cards">
+      {renderCards(true)}
+      <section className="panel workspace-card-explainer">
+        <h2>How card funding works</h2>
+        <p>Card dues are matched against the account that pays the card, not your total cash. A transfer moves cash between accounts; it does not pay the card. Open a statement month in Cash Flow to review the underlying entries or record an actual payment.</p>
+        <button type="button" className="ghost-button" onClick={() => setActiveTab('accounts')}>View bank accounts</button>
+      </section>
+    </section>
+  );
+
   return (
     <section className="view dashboard-view dashboard-phase-one" id="dashboard" style={{ display: 'block' }}>
+      {/* Metrics Row 1: Core Financial KPIs */}
+      <div className="dashboard-kpi-row">
+        <article
+          className="metric highlight-metric history-summary-clickable-row"
+          style={{ cursor: 'pointer' }}
+          onClick={() => setActiveTab('storage')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setActiveTab('storage');
+            }
+          }}
+          tabIndex={0}
+          role="button"
+          title="Click to view Stored Assets & Valuations"
+        >
+          <span>Total Net Worth</span>
+          <strong id="totalNetWorth" style={{ color: 'var(--green, #10b981)', fontWeight: 800 }}>
+            {formatMoney(netWorth)}
+          </strong>
+          <small>Cash + Stored assets</small>
+        </article>
+
+        <article
+          className="metric history-summary-clickable-row"
+          style={{ cursor: 'pointer' }}
+          onClick={() => setActiveTab('accounts')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setActiveTab('accounts');
+            }
+          }}
+          tabIndex={0}
+          role="button"
+          title="Click to view and adjust Bank & Cash Accounts"
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+            <span>Actual cash today</span>
+            <span
+              id="cashflowStatus"
+              style={{
+                fontSize: '0.6875rem',
+                fontWeight: 700,
+                padding: '2px 6px',
+                borderRadius: '4px',
+                background: overdueNow.length > 0
+                  ? 'rgba(245, 158, 11, 0.15)'
+                  : deficits.hasDeficit
+                  ? 'rgba(244, 63, 94, 0.15)'
+                  : 'rgba(16, 185, 129, 0.15)',
+                color: overdueNow.length > 0
+                  ? 'var(--amber, #f59e0b)'
+                  : deficits.hasDeficit
+                  ? 'var(--red, #f43f5e)'
+                  : 'var(--green, #10b981)',
+              }}
+              title={
+                overdueNow.length > 0
+                  ? `${overdueNow.length} overdue obligation(s)`
+                  : deficits.hasDeficit
+                  ? 'Deficit risk in forecast'
+                  : 'Forecast stays positive'
+              }
+            >
+              {overdueNow.length > 0
+                ? 'OVERDUE'
+                : deficits.hasDeficit
+                ? 'DEFICIT RISK'
+                : 'STATUS OK'}
+            </span>
+          </div>
+          <strong id="actualCashToday" style={{ color: 'var(--kpi-cyan, #38bdf8)', fontWeight: 800 }}>
+            {formatMoney(totalCash)}
+          </strong>
+          <small id="cashflowStatusNote">
+            {overdueNow.length > 0
+              ? `${overdueNow.length} past due · ${formatMoney(overdueNow.reduce((s, o) => s + o.remaining, 0))} unpaid`
+              : 'Sum of account balances only'}
+          </small>
+        </article>
+
+        <article
+          className="metric history-summary-clickable-row"
+          style={{ cursor: 'pointer' }}
+          onClick={() => setActiveTab('storage')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setActiveTab('storage');
+            }
+          }}
+          tabIndex={0}
+          role="button"
+          title="Click to view Stored Assets & Valuations"
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+            <span>Stored assets</span>
+            {rates.lastFetched && (
+              <span
+                id="storageLastPulled"
+                style={{
+                  fontSize: '0.6875rem',
+                  color: 'var(--muted, #94a3b8)',
+                  fontWeight: 500,
+                }}
+                title={`Last pulled: ${new Date(rates.lastFetched).toLocaleString()}`}
+              >
+                <RatesLastUpdatedBadge lastFetched={rates.lastFetched} />
+              </span>
+            )}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', flexWrap: 'wrap' }}>
+            <strong id="storageTotal" style={{ color: 'var(--kpi-gold, #fbbf24)', fontWeight: 800 }}>
+              {formatMoney(storageTotal)}
+            </strong>
+            {storageChange && (
+              <span
+                id="storageChangePct"
+                style={{
+                  fontSize: '0.75rem',
+                  fontWeight: 700,
+                  padding: '1px 6px',
+                  borderRadius: '4px',
+                  background: storageChange.isPositive ? 'rgba(16, 185, 129, 0.15)' : 'rgba(244, 63, 94, 0.15)',
+                  color: storageChange.isPositive ? 'var(--green, #10b981)' : 'var(--red, #f43f5e)',
+                }}
+                title={storageChange.title}
+              >
+                {storageChange.text}
+              </span>
+            )}
+          </div>
+          <small>Gold, USD, EUR</small>
+        </article>
+
+        <article
+          className="metric history-summary-clickable-row"
+          style={{ cursor: 'pointer' }}
+          onClick={() => setActiveTab('deficits')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setActiveTab('deficits');
+            }
+          }}
+          tabIndex={0}
+          role="button"
+          title="Click to view Deficit analysis and recovery plan"
+        >
+          <span>Forecast low point</span>
+          <strong
+            id="forecastLow"
+            style={{
+              color: lowestPoint < 0 ? 'var(--red, #f43f5e)' : lowestPoint < 15000 ? 'var(--amber, #f59e0b)' : 'var(--kpi-emerald, #34d399)',
+              fontWeight: 800,
+            }}
+          >
+            {formatMoney(lowestPoint)}
+          </strong>
+          <small id="forecastLowDate">
+            {lowestProjection.date ? `Floor on ${DateUtils.formatDisplayDate(lowestProjection.date)}` : 'Lowest projected cash'}
+          </small>
+        </article>
+      </div>
+
+      <div className="workspace-overview-grid">
+          <section className="panel workspace-dues">
+            <div className="workspace-section-header">
+              <div><span>Statements</span><h2>Card dues</h2></div>
+              <button type="button" className="ghost-button" onClick={() => setActiveTab('cards')}>All cards</button>
+            </div>
+            {renderCards(false)}
+          </section>
+      <div className="workspace-forecast">
+        <section className="panel panel-full-width forecast-line-panel">
+          <div className="panel-heading forecast-line-heading">
+            <div className="forecast-heading-left">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <h3 style={{ margin: 0 }}>Cash runway</h3>
+                <span id="forecastLineRangeBadge" className="forecast-range-badge">
+                  {forecastRangeMonths} Months
+                </span>
+                {deficits.hasDeficit && (
+                  <span id="forecastDeficitAlertBadge" className="forecast-deficit-alert-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <AlertTriangle size={12} /> Deficit Detected
+                  </span>
+                )}
+              </div>
+              <span id="forecastLineDateSpan" style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '2px', display: 'block' }}>
+                {DateUtils.formatDisplayDate(DateUtils.todayString())} (Current Balance)
+                {' → '}
+                {plottedEntryRows.length
+                  ? DateUtils.formatDisplayDate(plottedEntryRows[plottedEntryRows.length - 1].date)
+                  : DateUtils.formatDisplayDate(DateUtils.todayString())}
+                {' • Entry-by-entry cashflow trajectory'}
+              </span>
+            </div>
+
+            <div className="forecast-toolbar">
+              <div className="forecast-view-toggle">
+                <button
+                  type="button"
+                  className={`forecast-mode-btn ${forecastMode === 'entries' ? 'active' : ''}`}
+                  onClick={() => setForecastMode('entries')}
+                >
+                  Entry Points
+                </button>
+                <button
+                  type="button"
+                  className={`forecast-mode-btn ${forecastMode === 'monthly' ? 'active' : ''}`}
+                  onClick={() => setForecastMode('monthly')}
+                >
+                  Monthly
+                </button>
+              </div>
+
+              <div className="forecast-range-group" role="group" aria-label="Forecast Month Range">
+                <span className="forecast-range-label">Range:</span>
+                <div className="forecast-presets">
+                  {[3, 6, 12, 24].map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      className={`forecast-preset-btn ${forecastRangeMonths === m ? 'active' : ''}`}
+                      onClick={() => setForecastRangeMonths(m)}
+                    >
+                      {m}M
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className={`forecast-preset-btn ${forecastRangeMonths === 36 ? 'active' : ''}`}
+                    onClick={() => setForecastRangeMonths(36)}
+                  >
+                    All
+                  </button>
+                </div>
+                <div className="forecast-slider-wrap" title="Custom month range">
+                  <input
+                    type="range"
+                    id="forecastRangeSlider"
+                    aria-label="Forecast month range"
+                    min="1"
+                    max="36"
+                    value={forecastRangeMonths}
+                    step="1"
+                    onChange={(e) => setForecastRangeMonths(Number(e.target.value))}
+                  />
+                  <span id="forecastSliderValue" className="forecast-slider-val">
+                    {forecastRangeMonths}m
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* "Can I Spend X?" Simulator Toolbar */}
+          <div className="forecast-kpi-grid">
+            <div className="forecast-kpi-card">
+              <span className="forecast-kpi-label">Starting Cash</span>
+              <strong className="forecast-kpi-value" id="fLineStartCash">
+                {formatMoney(totalCash)}
+              </strong>
+              <small className="forecast-kpi-sub" id="fLineStartMonth">Today</small>
+            </div>
+            <div className="forecast-kpi-card">
+              <span className="forecast-kpi-label">Projected Ending</span>
+              <strong className="forecast-kpi-value" id="fLineEndCash">
+                {formatMoney(visibleForecast.length > 0 ? visibleForecast[visibleForecast.length - 1].balance : totalCash)}
+              </strong>
+              <small className="forecast-kpi-sub" id="fLineEndMonth">
+                {visibleForecast.length > 0 ? visibleForecast[visibleForecast.length - 1].month : '—'}
+              </small>
+            </div>
+            <div className="forecast-kpi-card">
+              <span className="forecast-kpi-label">Lowest Balance</span>
+              <strong className="forecast-kpi-value" id="fLineLowestPoint" style={{ color: lowestPoint < 0 ? 'var(--red)' : 'inherit' }}>
+                {formatMoney(lowestPoint)}
+              </strong>
+              <small className="forecast-kpi-sub" id="fLineLowestDate">
+                {lowestProjection.date ? `Floor: ${DateUtils.formatDisplayDate(lowestProjection.date)}` : 'Lowest cash floor'}
+              </small>
+            </div>
+            <div
+              className="forecast-kpi-card"
+              style={{ borderColor: hasSpendableFloor ? 'rgba(16, 185, 129, 0.4)' : 'rgba(244, 63, 94, 0.4)' }}
+            >
+              <span className="forecast-kpi-label" style={{ color: hasSpendableFloor ? 'var(--green)' : 'var(--red)' }}>Safe to Spend Today</span>
+              <strong className="forecast-kpi-value" id="fLineSafeToSpend" style={{ color: hasSpendableFloor ? 'var(--green)' : 'var(--red)' }}>
+                {formatMoney(safeToSpend)}
+              </strong>
+              <small className="forecast-kpi-sub" id="fLineSafeSub">
+                {hasSpendableFloor ? `Safe floor: ${formatMoney(safeToSpend)}` : `Floor ${formatMoney(lowestPoint)}`}
+              </small>
+            </div>
+            <div className="forecast-kpi-card">
+              <span className="forecast-kpi-label">Plotted Entries</span>
+              <strong className="forecast-kpi-value" id="fLineEntryCount">
+                {plottedEntryCount} Entries
+              </strong>
+              <small className="forecast-kpi-sub" id="fLineNetChange">
+                {(visibleForecast[visibleForecast.length - 1]?.balance || totalCash) - totalCash >= 0 ? '+' : ''}
+                {formatMoney((visibleForecast[visibleForecast.length - 1]?.balance || totalCash) - totalCash)} Net
+              </small>
+            </div>
+          </div>
+
+          {/* Interactive SVG Line Chart */}
+          <div className="forecast-chart-container" id="forecastLineChartContainer">
+            <ForecastChart
+              entries={allCandidateEntries}
+              totalCash={totalCash}
+              rangeMonths={forecastRangeMonths}
+              mode={forecastMode}
+              simAmount={Number(simAmount) || 0}
+              simDate={simDate}
+              onSelectDate={(date) => {
+                setSimDate(date);
+              }}
+            />
+          </div>
+          <div className="forecast-sim-bar" id="forecastSimBar">
+            <div className="forecast-sim-header">
+              <span className="forecast-sim-title" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <Target size={16} /> Can I Spend:
+              </span>
+            </div>
+            <div className="forecast-sim-fields">
+              <div className="forecast-sim-input-group">
+                <input
+                  type="number"
+                  id="forecastSimAmount"
+                  placeholder="Amount (e.g. 15,000)"
+                  className="forecast-sim-input"
+                  value={simAmount}
+                  onChange={(e) => setSimAmount(e.target.value)}
+                />
+                <span className="forecast-sim-currency">EGP</span>
+              </div>
+              <div className="forecast-sim-date-wrap">
+                <span className="forecast-sim-on-label">on</span>
+                <input
+                  type="date"
+                  id="forecastSimDate"
+                  aria-label="Spend simulation date"
+                  className="forecast-sim-date"
+                  value={simDate}
+                  onChange={(e) => setSimDate(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="forecast-sim-actions">
+              <button
+                type="button"
+                className="primary-button forecast-sim-btn"
+                id="forecastSimRunBtn"
+                onClick={handleRunSim}
+              >
+                Test Spend
+              </button>
+              {simVerdict && (
+                <button
+                  type="button"
+                  className="ghost-button forecast-sim-btn"
+                  id="forecastSimClearBtn"
+                  onClick={handleClearSim}
+                >
+                  Clear Test
+                </button>
+              )}
+            </div>
+
+            {simVerdict && (
+              <div
+                className="forecast-sim-verdict"
+                id="forecastSimVerdict"
+                style={{
+                  display: 'block',
+                  color: simVerdict.isDanger ? 'var(--red)' : 'var(--green)',
+                  fontWeight: 600,
+                  marginTop: '8px',
+                }}
+              >
+                {simVerdict.text}
+              </div>
+            )}
+          </div>
+
+          {/* KPI Mini Cards Row */}
+        </section>
+
+      </div>
+      <section className="panel dashboard-focus-panel dashboard-section-block" aria-labelledby="dashboardFocusHeading">
+        <div className="panel-heading panel-heading-compact dashboard-focus-heading">
+          <div className="dashboard-focus-title">
+            <h3 id="dashboardFocusHeading">Upcoming Activity</h3>
+            <span className="panel-kicker">Next scheduled transactions</span>
+          </div>
+        </div>
+        <div className="dashboard-focus-grid">
+          <div
+            className={`dashboard-focus-card ${nextUpcomingExpense ? 'history-summary-clickable-row' : ''}`}
+            style={{ cursor: nextUpcomingExpense ? 'pointer' : 'default' }}
+            onClick={() => {
+              if (nextUpcomingExpense) {
+                navigateTo('cashflow', {
+                  category: nextUpcomingExpense.category,
+                  month: DateUtils.getMonthKey(nextUpcomingExpense.date),
+                  highlightId: nextUpcomingExpense.id,
+                });
+              }
+            }}
+            onKeyDown={(e) => {
+              if ((e.key === 'Enter' || e.key === ' ') && nextUpcomingExpense) {
+                e.preventDefault();
+                navigateTo('cashflow', {
+                  category: nextUpcomingExpense.category,
+                  month: DateUtils.getMonthKey(nextUpcomingExpense.date),
+                  highlightId: nextUpcomingExpense.id,
+                });
+              }
+            }}
+            tabIndex={nextUpcomingExpense ? 0 : undefined}
+            role={nextUpcomingExpense ? 'button' : undefined}
+            title={nextUpcomingExpense ? `Click to view ${nextUpcomingExpense.category} in Cash Flow` : undefined}
+          >
+            <span className="dashboard-focus-label">Next expense</span>
+            <strong style={{ color: nextUpcomingExpense ? 'var(--red, #f43f5e)' : 'var(--muted)', fontWeight: 700 }}>
+              {nextUpcomingExpense ? `-${formatMoney(nextUpcomingExpense.amount)}` : 'None'}
+            </strong>
+            <small>{nextUpcomingExpense ? `${nextUpcomingExpense.category} · ${DateUtils.formatDisplayDate(nextUpcomingExpense.date)}` : 'No upcoming expense in range'}</small>
+          </div>
+          <div
+            className={`dashboard-focus-card ${nextUpcomingIncome ? 'history-summary-clickable-row' : ''}`}
+            style={{ cursor: nextUpcomingIncome ? 'pointer' : 'default' }}
+            onClick={() => {
+              if (nextUpcomingIncome) {
+                navigateTo('cashflow', {
+                  category: nextUpcomingIncome.category,
+                  month: DateUtils.getMonthKey(nextUpcomingIncome.date),
+                  highlightId: nextUpcomingIncome.id,
+                });
+              }
+            }}
+            onKeyDown={(e) => {
+              if ((e.key === 'Enter' || e.key === ' ') && nextUpcomingIncome) {
+                e.preventDefault();
+                navigateTo('cashflow', {
+                  category: nextUpcomingIncome.category,
+                  month: DateUtils.getMonthKey(nextUpcomingIncome.date),
+                  highlightId: nextUpcomingIncome.id,
+                });
+              }
+            }}
+            tabIndex={nextUpcomingIncome ? 0 : undefined}
+            role={nextUpcomingIncome ? 'button' : undefined}
+            title={nextUpcomingIncome ? `Click to view ${nextUpcomingIncome.category} in Cash Flow` : undefined}
+          >
+            <span className="dashboard-focus-label">Next income</span>
+            <strong style={{ color: nextUpcomingIncome ? 'var(--green, #10b981)' : 'var(--muted)', fontWeight: 700 }}>
+              {nextUpcomingIncome ? `+${formatMoney(nextUpcomingIncome.amount)}` : 'None'}
+            </strong>
+            <small>{nextUpcomingIncome ? `${nextUpcomingIncome.category} · ${DateUtils.formatDisplayDate(nextUpcomingIncome.date)}` : 'No upcoming income in range'}</small>
+          </div>
+          <div
+            className={`dashboard-focus-card ${hasSpendableFloor ? 'dashboard-focus-card--safe' : 'dashboard-focus-card--danger'}`}
+            style={{ cursor: 'pointer' }}
+            onClick={() => setActiveTab('deficits')}
+            title="View Deficits & Cash Flow forecast"
+          >
+            <span className="dashboard-focus-label">Safe to spend</span>
+            <strong style={{ color: hasSpendableFloor ? 'var(--green, #10b981)' : 'var(--red, #f43f5e)', fontWeight: 800 }}>
+              {formatMoney(safeToSpend)}
+            </strong>
+            <small>
+              {hasSpendableFloor
+                ? 'Protected headroom above projected floor'
+                : `No headroom — projected floor is ${formatMoney(lowestPoint)}`}
+            </small>
+          </div>
+        </div>
+        {nextUpcomingEntries.length > 0 && (
+          <div className="dashboard-upcoming-list" aria-label="Next upcoming entries">
+            {nextUpcomingEntries.map((entry) => {
+              const isForeign = Boolean(entry.currency && entry.currency !== 'EGP');
+              const nativeQty = isForeign
+                ? (entry.originalAmount !== undefined && entry.originalAmount !== null
+                    ? entry.originalAmount
+                    : (entry.fxRateAtEntry ? Math.round((entry.amount / entry.fxRateAtEntry) * 100) / 100 : entry.amount))
+                : entry.amount;
+
+              return (
+                <div
+                  key={entry.id}
+                  className="dashboard-upcoming-row history-summary-clickable-row"
+                  style={{ cursor: 'pointer' }}
+                  onClick={() =>
+                    navigateTo('cashflow', {
+                      category: entry.category,
+                      month: DateUtils.getMonthKey(entry.date),
+                      highlightId: entry.id,
+                    })
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      navigateTo('cashflow', {
+                        category: entry.category,
+                        month: DateUtils.getMonthKey(entry.date),
+                        highlightId: entry.id,
+                      });
+                    }
+                  }}
+                  tabIndex={0}
+                  role="button"
+                  title={`Click to view ${entry.category} in Cash Flow`}
+                >
+                  <span>{DateUtils.formatDisplayDate(entry.date)}</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <strong>{entry.category}</strong>
+                    {isForeign && (
+                      <span className="source-pill" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'rgba(99, 102, 241, 0.12)', color: 'var(--kpi-indigo, #818cf8)', fontWeight: 700, fontSize: '10px' }}>
+                        <Banknote size={11} /> {entry.currency}
+                      </span>
+                    )}
+                  </div>
+                  <span className={`pill ${entry.type}`}>
+                    {entry.type === 'income' ? '+' : '-'}
+                    {isForeign ? formatNativeCurrency(nativeQty, entry.currency) : formatMoney(entry.amount)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Forecast Line Trajectory Section */}
+      </div>
       {/* Consolidated Dashboard Action Center */}
       {(criticalFundingAlerts.length > 0 || deficits.hasDeficit) && (() => {
         const hasUncoveredFunding = criticalFundingAlerts.some((a) => !a.canBeCoveredByTransfer);
@@ -813,382 +1415,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenTransferModa
         );
       })()}
 
-      {/* Metrics Row 1: Core Financial KPIs */}
-      <div className="dashboard-kpi-row">
-        <article
-          className="metric highlight-metric history-summary-clickable-row"
-          style={{ cursor: 'pointer' }}
-          onClick={() => setActiveTab('storage')}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setActiveTab('storage');
-            }
-          }}
-          tabIndex={0}
-          role="button"
-          title="Click to view Stored Assets & Valuations"
-        >
-          <span>Total Net Worth</span>
-          <strong id="totalNetWorth" style={{ color: 'var(--green, #10b981)', fontWeight: 800 }}>
-            {formatMoney(netWorth)}
-          </strong>
-          <small>Cash + Stored assets</small>
-        </article>
-
-        <article
-          className="metric history-summary-clickable-row"
-          style={{ cursor: 'pointer' }}
-          onClick={() => setActiveTab('accounts')}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setActiveTab('accounts');
-            }
-          }}
-          tabIndex={0}
-          role="button"
-          title="Click to view and adjust Bank & Cash Accounts"
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-            <span>Actual cash today</span>
-            <span
-              id="cashflowStatus"
-              style={{
-                fontSize: '0.6875rem',
-                fontWeight: 700,
-                padding: '2px 6px',
-                borderRadius: '4px',
-                background: overdueNow.length > 0
-                  ? 'rgba(245, 158, 11, 0.15)'
-                  : deficits.hasDeficit
-                  ? 'rgba(244, 63, 94, 0.15)'
-                  : 'rgba(16, 185, 129, 0.15)',
-                color: overdueNow.length > 0
-                  ? 'var(--amber, #f59e0b)'
-                  : deficits.hasDeficit
-                  ? 'var(--red, #f43f5e)'
-                  : 'var(--green, #10b981)',
-              }}
-              title={
-                overdueNow.length > 0
-                  ? `${overdueNow.length} overdue obligation(s)`
-                  : deficits.hasDeficit
-                  ? 'Deficit risk in forecast'
-                  : 'Forecast stays positive'
-              }
-            >
-              {overdueNow.length > 0
-                ? 'OVERDUE'
-                : deficits.hasDeficit
-                ? 'DEFICIT RISK'
-                : 'STATUS OK'}
-            </span>
-          </div>
-          <strong id="actualCashToday" style={{ color: 'var(--kpi-cyan, #38bdf8)', fontWeight: 800 }}>
-            {formatMoney(totalCash)}
-          </strong>
-          <small id="cashflowStatusNote">
-            {overdueNow.length > 0
-              ? `${overdueNow.length} past due · ${formatMoney(overdueNow.reduce((s, o) => s + o.remaining, 0))} unpaid`
-              : 'Sum of account balances only'}
-          </small>
-        </article>
-
-        <article
-          className="metric history-summary-clickable-row"
-          style={{ cursor: 'pointer' }}
-          onClick={() => setActiveTab('storage')}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setActiveTab('storage');
-            }
-          }}
-          tabIndex={0}
-          role="button"
-          title="Click to view Stored Assets & Valuations"
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-            <span>Stored assets</span>
-            {rates.lastFetched && (
-              <span
-                id="storageLastPulled"
-                style={{
-                  fontSize: '0.6875rem',
-                  color: 'var(--muted, #94a3b8)',
-                  fontWeight: 500,
-                }}
-                title={`Last pulled: ${new Date(rates.lastFetched).toLocaleString()}`}
-              >
-                <RatesLastUpdatedBadge lastFetched={rates.lastFetched} />
-              </span>
-            )}
-          </div>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', flexWrap: 'wrap' }}>
-            <strong id="storageTotal" style={{ color: 'var(--kpi-gold, #fbbf24)', fontWeight: 800 }}>
-              {formatMoney(storageTotal)}
-            </strong>
-            {storageChange && (
-              <span
-                id="storageChangePct"
-                style={{
-                  fontSize: '0.75rem',
-                  fontWeight: 700,
-                  padding: '1px 6px',
-                  borderRadius: '4px',
-                  background: storageChange.isPositive ? 'rgba(16, 185, 129, 0.15)' : 'rgba(244, 63, 94, 0.15)',
-                  color: storageChange.isPositive ? 'var(--green, #10b981)' : 'var(--red, #f43f5e)',
-                }}
-                title={storageChange.title}
-              >
-                {storageChange.text}
-              </span>
-            )}
-          </div>
-          <small>Gold, USD, EUR</small>
-        </article>
-
-        <article
-          className="metric history-summary-clickable-row"
-          style={{ cursor: 'pointer' }}
-          onClick={() => setActiveTab('deficits')}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setActiveTab('deficits');
-            }
-          }}
-          tabIndex={0}
-          role="button"
-          title="Click to view Deficit analysis and recovery plan"
-        >
-          <span>Forecast low point</span>
-          <strong
-            id="forecastLow"
-            style={{
-              color: lowestPoint < 0 ? 'var(--red, #f43f5e)' : lowestPoint < 15000 ? 'var(--amber, #f59e0b)' : 'var(--kpi-emerald, #34d399)',
-              fontWeight: 800,
-            }}
-          >
-            {formatMoney(lowestPoint)}
-          </strong>
-          <small id="forecastLowDate">
-            {lowestProjection.date ? `Floor on ${DateUtils.formatDisplayDate(lowestProjection.date)}` : 'Lowest projected cash'}
-          </small>
-        </article>
-      </div>
-
-      {/* Metrics Row 2: Credit Cards & Dues */}
-      <div className="dashboard-credit-cards-row">
-        {/* CIB Dual Metric */}
-        <article
-          className="metric credit-dual-metric cib-metric-card history-summary-clickable-row"
-          style={{ cursor: 'pointer' }}
-          onClick={() =>
-            navigateTo('cashflow', {
-              category: 'CIB Credit Due',
-              month: activeCibMonth,
-              highlightId: `credit-settlement-cib-${activeCibMonth}`,
-            })
-          }
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              navigateTo('cashflow', {
-                category: 'CIB Credit Due',
-                month: activeCibMonth,
-                highlightId: `credit-settlement-cib-${activeCibMonth}`,
-              });
-            }
-          }}
-          tabIndex={0}
-          role="button"
-          title={`Click to view CIB credit due for ${activeCibMonth} in Cash Flow`}
-        >
-          <div className="metric-header-row">
-            <div className="credit-card-title">
-              <CreditCard size={15} className="credit-card-icon cib" />
-              <span>CIB Credit Card</span>
-            </div>
-            <span
-              className={`credit-metric-badge ${cibDueDate && DateUtils.daysBetween(DateUtils.todayString(), cibDueDate) >= 0 && DateUtils.daysBetween(DateUtils.todayString(), cibDueDate) <= 7 && cibThisMonth > 0 ? 'urgent' : cibThisMonth === 0 ? 'settled' : ''}`}
-              id="cibCreditBadge"
-            >
-              {cibThisMonth === 0 ? (
-                <>
-                  <CheckCircle2 size={11} style={{ marginRight: '4px' }} />
-                  {cibDueDate ? `Due ${DateUtils.formatDisplayDate(cibDueDate)}` : '15th Cutoff'}
-                </>
-              ) : (
-                <>
-                  <Clock size={11} style={{ marginRight: '4px' }} />
-                  {cibDueDate ? `Due ${DateUtils.formatDisplayDate(cibDueDate)}` : '15th Cutoff'}
-                </>
-              )}
-            </span>
-          </div>
-          <div className="credit-amount-hero">
-            <strong
-              id="cibCreditDue"
-              className="credit-amount-value"
-              style={{
-                color: cibThisMonth > 0 ? 'var(--red, #f43f5e)' : cibTotal > 0 ? 'var(--amber, #f59e0b)' : 'var(--muted)',
-                fontWeight: 800,
-              }}
-            >
-              {formatMoney(cibTotal)}
-            </strong>
-            <span className="credit-amount-sublabel">
-              {cibThisMonth > 0 ? 'Immediate due this cycle' : cibNextMonth > 0 ? 'Upcoming next cycle' : 'No dues pending'}
-            </span>
-          </div>
-          {renderFundingPill(cibFundingAlert)}
-          <div className="credit-sub-grid">
-            <div
-              className={`credit-sub-item ${cibThisMonth > 0 ? 'is-due' : 'is-settled'}`}
-              style={{ cursor: 'pointer' }}
-              onClick={(e) => {
-                e.stopPropagation();
-                navigateTo('cashflow', {
-                  category: 'CIB Credit Due',
-                  month: currentYm,
-                  highlightId: `credit-settlement-cib-${currentYm}`,
-                });
-              }}
-              title={`Click to view CIB credit due for ${currentYm}`}
-            >
-              <span className="credit-sub-label" id="cibCurrentMonthLabel">{monthLabel(currentYm, 'THIS MO')}</span>
-              <span className="credit-sub-val" id="cibCurrentDue">
-                {cibThisMonth > 0 ? formatMoney(cibThisMonth) : '0 EGP · Settled'}
-              </span>
-            </div>
-            <div
-              className="credit-sub-item upcoming"
-              style={{ cursor: 'pointer' }}
-              onClick={(e) => {
-                e.stopPropagation();
-                navigateTo('cashflow', {
-                  category: 'CIB Credit Due',
-                  month: nextYm,
-                  highlightId: `credit-settlement-cib-${nextYm}`,
-                });
-              }}
-              title={`Click to view CIB credit due for ${nextYm}`}
-            >
-              <span className="credit-sub-label" id="cibNextMonthLabel">{monthLabel(nextYm, 'NEXT MO')}</span>
-              <span className="credit-sub-val" id="cibNextDue">
-                {formatMoney(cibNextMonth)}
-              </span>
-            </div>
-          </div>
-        </article>
-
-        {/* HSBC Dual Metric */}
-        <article
-          className="metric credit-dual-metric hsbc-metric-card history-summary-clickable-row"
-          style={{ cursor: 'pointer' }}
-          onClick={() =>
-            navigateTo('cashflow', {
-              category: 'HSBC Credit Due',
-              month: activeHsbcMonth,
-              highlightId: `credit-settlement-hsbc-${activeHsbcMonth}`,
-            })
-          }
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              navigateTo('cashflow', {
-                category: 'HSBC Credit Due',
-                month: activeHsbcMonth,
-                highlightId: `credit-settlement-hsbc-${activeHsbcMonth}`,
-              });
-            }
-          }}
-          tabIndex={0}
-          role="button"
-          title={`Click to view HSBC credit due for ${activeHsbcMonth} in Cash Flow`}
-        >
-          <div className="metric-header-row">
-            <div className="credit-card-title">
-              <CreditCard size={15} className="credit-card-icon hsbc" />
-              <span>HSBC Credit Card</span>
-            </div>
-            <span
-              className={`credit-metric-badge ${hsbcDueDate && DateUtils.daysBetween(DateUtils.todayString(), hsbcDueDate) >= 0 && DateUtils.daysBetween(DateUtils.todayString(), hsbcDueDate) <= 7 && hsbcThisMonth > 0 ? 'urgent' : hsbcThisMonth === 0 ? 'settled' : ''}`}
-              id="hsbcCreditBadge"
-            >
-              {hsbcThisMonth === 0 ? (
-                <>
-                  <CheckCircle2 size={11} style={{ marginRight: '4px' }} />
-                  {hsbcDueDate ? `Due ${DateUtils.formatDisplayDate(hsbcDueDate)}` : 'End of Month'}
-                </>
-              ) : (
-                <>
-                  <Clock size={11} style={{ marginRight: '4px' }} />
-                  {hsbcDueDate ? `Due ${DateUtils.formatDisplayDate(hsbcDueDate)}` : 'End of Month'}
-                </>
-              )}
-            </span>
-          </div>
-          <div className="credit-amount-hero">
-            <strong
-              id="hsbcCreditDue"
-              className="credit-amount-value"
-              style={{
-                color: hsbcThisMonth > 0 ? 'var(--red, #f43f5e)' : hsbcTotal > 0 ? 'var(--amber, #f59e0b)' : 'var(--muted)',
-                fontWeight: 800,
-              }}
-            >
-              {formatMoney(hsbcTotal)}
-            </strong>
-            <span className="credit-amount-sublabel">
-              {hsbcThisMonth > 0 ? 'Immediate due this cycle' : hsbcNextMonth > 0 ? 'Upcoming next cycle' : 'No dues pending'}
-            </span>
-          </div>
-          {renderFundingPill(hsbcFundingAlert)}
-          <div className="credit-sub-grid">
-            <div
-              className={`credit-sub-item ${hsbcThisMonth > 0 ? 'is-due' : 'is-settled'}`}
-              style={{ cursor: 'pointer' }}
-              onClick={(e) => {
-                e.stopPropagation();
-                navigateTo('cashflow', {
-                  category: 'HSBC Credit Due',
-                  month: currentYm,
-                  highlightId: `credit-settlement-hsbc-${currentYm}`,
-                });
-              }}
-              title={`Click to view HSBC credit due for ${currentYm}`}
-            >
-              <span className="credit-sub-label" id="hsbcCurrentMonthLabel">{monthLabel(currentYm, 'THIS MO')}</span>
-              <span className="credit-sub-val" id="hsbcCurrentDue">
-                {hsbcThisMonth > 0 ? formatMoney(hsbcThisMonth) : '0 EGP · Settled'}
-              </span>
-            </div>
-            <div
-              className="credit-sub-item upcoming"
-              style={{ cursor: 'pointer' }}
-              onClick={(e) => {
-                e.stopPropagation();
-                navigateTo('cashflow', {
-                  category: 'HSBC Credit Due',
-                  month: nextYm,
-                  highlightId: `credit-settlement-hsbc-${nextYm}`,
-                });
-              }}
-              title={`Click to view HSBC credit due for ${nextYm}`}
-            >
-              <span className="credit-sub-label" id="hsbcNextMonthLabel">{monthLabel(nextYm, 'NEXT MO')}</span>
-              <span className="credit-sub-val" id="hsbcNextDue">
-                {formatMoney(hsbcNextMonth)}
-              </span>
-            </div>
-          </div>
-        </article>
-      </div>
-
-      {/* Advisory & Health Score */}
       <div className="content-grid dashboard-advisory-grid dashboard-section-block">
         <section className="panel health-score-panel">
           <div className="panel-heading panel-heading-compact">
@@ -1266,370 +1492,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenTransferModa
         </section>
       </div>
 
-      <section className="panel dashboard-focus-panel dashboard-section-block" aria-labelledby="dashboardFocusHeading">
-        <div className="panel-heading panel-heading-compact dashboard-focus-heading">
-          <div className="dashboard-focus-title">
-            <h3 id="dashboardFocusHeading">Upcoming Activity</h3>
-            <span className="panel-kicker">Next scheduled transactions</span>
-          </div>
-        </div>
-        <div className="dashboard-focus-grid">
-          <div
-            className={`dashboard-focus-card ${nextUpcomingExpense ? 'history-summary-clickable-row' : ''}`}
-            style={{ cursor: nextUpcomingExpense ? 'pointer' : 'default' }}
-            onClick={() => {
-              if (nextUpcomingExpense) {
-                navigateTo('cashflow', {
-                  category: nextUpcomingExpense.category,
-                  month: DateUtils.getMonthKey(nextUpcomingExpense.date),
-                  highlightId: nextUpcomingExpense.id,
-                });
-              }
-            }}
-            onKeyDown={(e) => {
-              if ((e.key === 'Enter' || e.key === ' ') && nextUpcomingExpense) {
-                e.preventDefault();
-                navigateTo('cashflow', {
-                  category: nextUpcomingExpense.category,
-                  month: DateUtils.getMonthKey(nextUpcomingExpense.date),
-                  highlightId: nextUpcomingExpense.id,
-                });
-              }
-            }}
-            tabIndex={nextUpcomingExpense ? 0 : undefined}
-            role={nextUpcomingExpense ? 'button' : undefined}
-            title={nextUpcomingExpense ? `Click to view ${nextUpcomingExpense.category} in Cash Flow` : undefined}
-          >
-            <span className="dashboard-focus-label">Next expense</span>
-            <strong style={{ color: nextUpcomingExpense ? 'var(--red, #f43f5e)' : 'var(--muted)', fontWeight: 700 }}>
-              {nextUpcomingExpense ? `-${formatMoney(nextUpcomingExpense.amount)}` : 'None'}
-            </strong>
-            <small>{nextUpcomingExpense ? `${nextUpcomingExpense.category} · ${DateUtils.formatDisplayDate(nextUpcomingExpense.date)}` : 'No upcoming expense in range'}</small>
-          </div>
-          <div
-            className={`dashboard-focus-card ${nextUpcomingIncome ? 'history-summary-clickable-row' : ''}`}
-            style={{ cursor: nextUpcomingIncome ? 'pointer' : 'default' }}
-            onClick={() => {
-              if (nextUpcomingIncome) {
-                navigateTo('cashflow', {
-                  category: nextUpcomingIncome.category,
-                  month: DateUtils.getMonthKey(nextUpcomingIncome.date),
-                  highlightId: nextUpcomingIncome.id,
-                });
-              }
-            }}
-            onKeyDown={(e) => {
-              if ((e.key === 'Enter' || e.key === ' ') && nextUpcomingIncome) {
-                e.preventDefault();
-                navigateTo('cashflow', {
-                  category: nextUpcomingIncome.category,
-                  month: DateUtils.getMonthKey(nextUpcomingIncome.date),
-                  highlightId: nextUpcomingIncome.id,
-                });
-              }
-            }}
-            tabIndex={nextUpcomingIncome ? 0 : undefined}
-            role={nextUpcomingIncome ? 'button' : undefined}
-            title={nextUpcomingIncome ? `Click to view ${nextUpcomingIncome.category} in Cash Flow` : undefined}
-          >
-            <span className="dashboard-focus-label">Next income</span>
-            <strong style={{ color: nextUpcomingIncome ? 'var(--green, #10b981)' : 'var(--muted)', fontWeight: 700 }}>
-              {nextUpcomingIncome ? `+${formatMoney(nextUpcomingIncome.amount)}` : 'None'}
-            </strong>
-            <small>{nextUpcomingIncome ? `${nextUpcomingIncome.category} · ${DateUtils.formatDisplayDate(nextUpcomingIncome.date)}` : 'No upcoming income in range'}</small>
-          </div>
-          <div
-            className={`dashboard-focus-card ${hasSpendableFloor ? 'dashboard-focus-card--safe' : 'dashboard-focus-card--danger'}`}
-            style={{ cursor: 'pointer' }}
-            onClick={() => setActiveTab('deficits')}
-            title="View Deficits & Cash Flow forecast"
-          >
-            <span className="dashboard-focus-label">Safe to spend</span>
-            <strong style={{ color: hasSpendableFloor ? 'var(--green, #10b981)' : 'var(--red, #f43f5e)', fontWeight: 800 }}>
-              {formatMoney(safeToSpend)}
-            </strong>
-            <small>
-              {hasSpendableFloor
-                ? 'Protected headroom above projected floor'
-                : `No headroom — projected floor is ${formatMoney(lowestPoint)}`}
-            </small>
-          </div>
-        </div>
-        {nextUpcomingEntries.length > 0 && (
-          <div className="dashboard-upcoming-list" aria-label="Next upcoming entries">
-            {nextUpcomingEntries.map((entry) => {
-              const isForeign = Boolean(entry.currency && entry.currency !== 'EGP');
-              const nativeQty = isForeign
-                ? (entry.originalAmount !== undefined && entry.originalAmount !== null
-                    ? entry.originalAmount
-                    : (entry.fxRateAtEntry ? Math.round((entry.amount / entry.fxRateAtEntry) * 100) / 100 : entry.amount))
-                : entry.amount;
-
-              return (
-                <div
-                  key={entry.id}
-                  className="dashboard-upcoming-row history-summary-clickable-row"
-                  style={{ cursor: 'pointer' }}
-                  onClick={() =>
-                    navigateTo('cashflow', {
-                      category: entry.category,
-                      month: DateUtils.getMonthKey(entry.date),
-                      highlightId: entry.id,
-                    })
-                  }
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      navigateTo('cashflow', {
-                        category: entry.category,
-                        month: DateUtils.getMonthKey(entry.date),
-                        highlightId: entry.id,
-                      });
-                    }
-                  }}
-                  tabIndex={0}
-                  role="button"
-                  title={`Click to view ${entry.category} in Cash Flow`}
-                >
-                  <span>{DateUtils.formatDisplayDate(entry.date)}</span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <strong>{entry.category}</strong>
-                    {isForeign && (
-                      <span className="source-pill" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'rgba(99, 102, 241, 0.12)', color: 'var(--kpi-indigo, #818cf8)', fontWeight: 700, fontSize: '10px' }}>
-                        <Banknote size={11} /> {entry.currency}
-                      </span>
-                    )}
-                  </div>
-                  <span className={`pill ${entry.type}`}>
-                    {entry.type === 'income' ? '+' : '-'}
-                    {isForeign ? formatNativeCurrency(nativeQty, entry.currency) : formatMoney(entry.amount)}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* Forecast Line Trajectory Section */}
       <div className="dashboard-section-block">
-        <section className="panel panel-full-width forecast-line-panel">
-          <div className="panel-heading forecast-line-heading">
-            <div className="forecast-heading-left">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <h3 style={{ margin: 0 }}>Forecast Trajectory</h3>
-                <span id="forecastLineRangeBadge" className="forecast-range-badge">
-                  {forecastRangeMonths} Months
-                </span>
-                {deficits.hasDeficit && (
-                  <span id="forecastDeficitAlertBadge" className="forecast-deficit-alert-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                    <AlertTriangle size={12} /> Deficit Detected
-                  </span>
-                )}
-              </div>
-              <span id="forecastLineDateSpan" style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '2px', display: 'block' }}>
-                {DateUtils.formatDisplayDate(DateUtils.todayString())} (Current Balance)
-                {' → '}
-                {plottedEntryRows.length
-                  ? DateUtils.formatDisplayDate(plottedEntryRows[plottedEntryRows.length - 1].date)
-                  : DateUtils.formatDisplayDate(DateUtils.todayString())}
-                {' • Entry-by-entry cashflow trajectory'}
-              </span>
-            </div>
-
-            <div className="forecast-toolbar">
-              <div className="forecast-view-toggle">
-                <button
-                  type="button"
-                  className={`forecast-mode-btn ${forecastMode === 'entries' ? 'active' : ''}`}
-                  onClick={() => setForecastMode('entries')}
-                >
-                  Entry Points
-                </button>
-                <button
-                  type="button"
-                  className={`forecast-mode-btn ${forecastMode === 'monthly' ? 'active' : ''}`}
-                  onClick={() => setForecastMode('monthly')}
-                >
-                  Monthly
-                </button>
-              </div>
-
-              <div className="forecast-range-group" role="group" aria-label="Forecast Month Range">
-                <span className="forecast-range-label">Range:</span>
-                <div className="forecast-presets">
-                  {[3, 6, 12, 24].map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      className={`forecast-preset-btn ${forecastRangeMonths === m ? 'active' : ''}`}
-                      onClick={() => setForecastRangeMonths(m)}
-                    >
-                      {m}M
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className={`forecast-preset-btn ${forecastRangeMonths === 36 ? 'active' : ''}`}
-                    onClick={() => setForecastRangeMonths(36)}
-                  >
-                    All
-                  </button>
-                </div>
-                <div className="forecast-slider-wrap" title="Custom month range">
-                  <input
-                    type="range"
-                    id="forecastRangeSlider"
-                    aria-label="Forecast month range"
-                    min="1"
-                    max="36"
-                    value={forecastRangeMonths}
-                    step="1"
-                    onChange={(e) => setForecastRangeMonths(Number(e.target.value))}
-                  />
-                  <span id="forecastSliderValue" className="forecast-slider-val">
-                    {forecastRangeMonths}m
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* "Can I Spend X?" Simulator Toolbar */}
-          <div className="forecast-sim-bar" id="forecastSimBar">
-            <div className="forecast-sim-header">
-              <span className="forecast-sim-title" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                <Target size={16} /> Can I Spend:
-              </span>
-            </div>
-            <div className="forecast-sim-fields">
-              <div className="forecast-sim-input-group">
-                <input
-                  type="number"
-                  id="forecastSimAmount"
-                  placeholder="Amount (e.g. 15,000)"
-                  className="forecast-sim-input"
-                  value={simAmount}
-                  onChange={(e) => setSimAmount(e.target.value)}
-                />
-                <span className="forecast-sim-currency">EGP</span>
-              </div>
-              <div className="forecast-sim-date-wrap">
-                <span className="forecast-sim-on-label">on</span>
-                <input
-                  type="date"
-                  id="forecastSimDate"
-                  aria-label="Spend simulation date"
-                  className="forecast-sim-date"
-                  value={simDate}
-                  onChange={(e) => setSimDate(e.target.value)}
-                />
-              </div>
-            </div>
-            <div className="forecast-sim-actions">
-              <button
-                type="button"
-                className="primary-button forecast-sim-btn"
-                id="forecastSimRunBtn"
-                onClick={handleRunSim}
-              >
-                Test Spend
-              </button>
-              {simVerdict && (
-                <button
-                  type="button"
-                  className="ghost-button forecast-sim-btn"
-                  id="forecastSimClearBtn"
-                  onClick={handleClearSim}
-                >
-                  Clear Test
-                </button>
-              )}
-            </div>
-
-            {simVerdict && (
-              <div
-                className="forecast-sim-verdict"
-                id="forecastSimVerdict"
-                style={{
-                  display: 'block',
-                  color: simVerdict.isDanger ? 'var(--red)' : 'var(--green)',
-                  fontWeight: 600,
-                  marginTop: '8px',
-                }}
-              >
-                {simVerdict.text}
-              </div>
-            )}
-          </div>
-
-          {/* KPI Mini Cards Row */}
-          <div className="forecast-kpi-grid">
-            <div className="forecast-kpi-card">
-              <span className="forecast-kpi-label">Starting Cash</span>
-              <strong className="forecast-kpi-value" id="fLineStartCash">
-                {formatMoney(totalCash)}
-              </strong>
-              <small className="forecast-kpi-sub" id="fLineStartMonth">Today</small>
-            </div>
-            <div className="forecast-kpi-card">
-              <span className="forecast-kpi-label">Projected Ending</span>
-              <strong className="forecast-kpi-value" id="fLineEndCash">
-                {formatMoney(visibleForecast.length > 0 ? visibleForecast[visibleForecast.length - 1].balance : totalCash)}
-              </strong>
-              <small className="forecast-kpi-sub" id="fLineEndMonth">
-                {visibleForecast.length > 0 ? visibleForecast[visibleForecast.length - 1].month : '—'}
-              </small>
-            </div>
-            <div className="forecast-kpi-card">
-              <span className="forecast-kpi-label">Lowest Balance</span>
-              <strong className="forecast-kpi-value" id="fLineLowestPoint" style={{ color: lowestPoint < 0 ? 'var(--red)' : 'inherit' }}>
-                {formatMoney(lowestPoint)}
-              </strong>
-              <small className="forecast-kpi-sub" id="fLineLowestDate">
-                {lowestProjection.date ? `Floor: ${DateUtils.formatDisplayDate(lowestProjection.date)}` : 'Lowest cash floor'}
-              </small>
-            </div>
-            <div
-              className="forecast-kpi-card"
-              style={{ borderColor: hasSpendableFloor ? 'rgba(16, 185, 129, 0.4)' : 'rgba(244, 63, 94, 0.4)' }}
-            >
-              <span className="forecast-kpi-label" style={{ color: hasSpendableFloor ? 'var(--green)' : 'var(--red)' }}>Safe to Spend Today</span>
-              <strong className="forecast-kpi-value" id="fLineSafeToSpend" style={{ color: hasSpendableFloor ? 'var(--green)' : 'var(--red)' }}>
-                {formatMoney(safeToSpend)}
-              </strong>
-              <small className="forecast-kpi-sub" id="fLineSafeSub">
-                {hasSpendableFloor ? `Safe floor: ${formatMoney(safeToSpend)}` : `Floor ${formatMoney(lowestPoint)}`}
-              </small>
-            </div>
-            <div className="forecast-kpi-card">
-              <span className="forecast-kpi-label">Plotted Entries</span>
-              <strong className="forecast-kpi-value" id="fLineEntryCount">
-                {plottedEntryCount} Entries
-              </strong>
-              <small className="forecast-kpi-sub" id="fLineNetChange">
-                {(visibleForecast[visibleForecast.length - 1]?.balance || totalCash) - totalCash >= 0 ? '+' : ''}
-                {formatMoney((visibleForecast[visibleForecast.length - 1]?.balance || totalCash) - totalCash)} Net
-              </small>
-            </div>
-          </div>
-
-          {/* Interactive SVG Line Chart */}
-          <div className="forecast-chart-container" id="forecastLineChartContainer">
-            <ForecastChart
-              entries={allCandidateEntries}
-              totalCash={totalCash}
-              rangeMonths={forecastRangeMonths}
-              mode={forecastMode}
-              simAmount={Number(simAmount) || 0}
-              simDate={simDate}
-              onSelectDate={(date) => {
-                setSimDate(date);
-              }}
-            />
-          </div>
-        </section>
-
         <section className="content-grid dashboard-summary-grid" style={{ marginTop: '16px' }}>
           <section className="panel panel-recessed">
             <div className="panel-heading">

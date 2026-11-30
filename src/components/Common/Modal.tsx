@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 
 export interface ModalProps {
@@ -24,6 +24,7 @@ export const Modal: React.FC<ModalProps> = ({
   id,
   showCloseButton = true,
 }) => {
+  const headingId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const previousActiveElement = useRef<HTMLElement | null>(null);
 
@@ -77,6 +78,7 @@ export const Modal: React.FC<ModalProps> = ({
     <dialog
       ref={dialogRef}
       id={id}
+      aria-labelledby={title ? headingId : undefined}
       className={`native-dialog modern-top-layer-dialog ${className}`}
       style={{ maxWidth }}
       {...{ closedby: 'any' }}
@@ -99,7 +101,7 @@ export const Modal: React.FC<ModalProps> = ({
       <div className="dialog-shell">
         {(title || showCloseButton) && (
           <div className="dialog-heading">
-            {typeof title === 'string' ? <h3 style={{ margin: 0 }}>{title}</h3> : title}
+            {title && (typeof title === 'string' ? <h3 id={headingId} style={{ margin: 0 }}>{title}</h3> : <div id={headingId}>{title}</div>)}
             {showCloseButton && (
               <button
                 className="icon-button close-dialog-btn"

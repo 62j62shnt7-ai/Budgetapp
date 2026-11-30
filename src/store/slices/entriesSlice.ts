@@ -183,6 +183,9 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
       if (seriesMode === 'future' && (current.seriesId || current.isRecurring)) {
         const seriesId = current.seriesId || id;
         const targetDate = current.date;
+        // A scope edit copies the plan, not a specific occurrence's payment history.
+        const { actualAmount: _actual, actualDate: _date, draws: _draws,
+          paidFromHome: _home, isClosed: _closed, ...planUpdates } = updates;
         const updated = get().entries.map((e) => {
           const matchesSeries = (e.seriesId && e.seriesId === seriesId) || (e.id === id);
           const isFutureOrCurrent = e.date >= targetDate;
@@ -190,7 +193,7 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
           if (matchesSeries && isFutureOrCurrent && !isActualized) {
             return {
               ...e,
-              ...updates,
+              ...planUpdates,
               id: e.id,
               date: e.date, // keep original scheduled date
               seriesId,
@@ -490,6 +493,7 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
               if (!isNonDeductAcc(d.account)) {
                 revertStorageOrAccountBalance(get, {
                   assetId: d.storageAssetId || options.storageAssetId,
+                  operatingAccountKey: options.operatingAccountKey,
                   account: d.account || target.account,
                   currency: target.currency,
                   amount: drawBankDeduction(d),
@@ -504,6 +508,7 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
             if (!isNonDeductAcc(target.account)) {
               revertStorageOrAccountBalance(get, {
                 assetId: options.storageAssetId,
+                  operatingAccountKey: options.operatingAccountKey,
                 account: target.account,
                 currency: target.currency,
                 amount: actualAmt,
@@ -954,7 +959,11 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
               const dest = (targetJob.forecastDestination || '').trim();
               const accountField = (entry?.account || linkedPayment.account || linkedPayment.settlementAccount || '').toLowerCase().trim();
 
-              if (options?.storageAssetId) {
+              if (options?.operatingAccountKey && get().accounts[options.operatingAccountKey]) {
+                const account=get().accounts[options.operatingAccountKey];
+                const amount=linkedPayment.egpAmount??prevActualAmt;
+                if(amount>0)get().updateAccountBalance(options.operatingAccountKey,Math.round((account.balance-amount)*100)/100);
+              } else if (options?.storageAssetId) {
                 const existing = get().storageAssets.find((a) => a.id === options.storageAssetId);
                 if (existing) {
                   get().updateStorageAsset(existing.id, { quantity: Math.max(0, (Number(existing.quantity) || 0) - paidAmt) });
@@ -1040,7 +1049,8 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
             if (!isNonDeductAcc(d.account)) {
               revertStorageOrAccountBalance(get, {
                 assetId: d.storageAssetId || options.storageAssetId,
-                account: d.account || target.account,
+                  operatingAccountKey: options.operatingAccountKey,
+                account: options.operatingAccountKey || d.account || target.account,
                 currency: target.currency || 'EGP',
                 amount: drawBankDeduction(d),
                 isEgpAmount: true,
@@ -1053,7 +1063,8 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
           if (!isNonDeductAcc(target.account)) {
             revertStorageOrAccountBalance(get, {
               assetId: options.storageAssetId,
-              account: target.account,
+                  operatingAccountKey: options.operatingAccountKey,
+              account: options.operatingAccountKey || target.account,
               currency: target.currency || 'EGP',
               amount: prevActualAmt,
               isEgpAmount: true,
@@ -1286,6 +1297,7 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
           const settlementAcc = entryId.split('-')[2] || 'hsbc';
           revertStorageOrAccountBalance(get, {
             assetId: options.storageAssetId || deletedDraw.storageAssetId,
+                  operatingAccountKey: options.operatingAccountKey,
             account: deletedDraw.account || existingOverride.account || settlementAcc,
             currency: 'EGP',
             amount: drawBankDeduction(deletedDraw),
@@ -1353,6 +1365,7 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
       if (options?.revertStorage && deletedDraw) {
         revertStorageOrAccountBalance(get, {
           assetId: options.storageAssetId || deletedDraw.storageAssetId,
+                  operatingAccountKey: options.operatingAccountKey,
           account: deletedDraw.account || entry.account,
           currency: entry.currency || 'EGP',
           amount: drawBankDeduction(deletedDraw),
