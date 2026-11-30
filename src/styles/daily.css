@@ -334,3 +334,11 @@
 .daily-journal-breakdown dd{margin:0;text-align:end}
 .daily-journal-swipes{border-top:1px solid var(--cal-line);padding-top:6px}
 .daily-journal-swipes small{display:block;font-size:.72rem}
+
+/* Give the simulation action its own row on narrow phones, regardless of font metrics. */
+@media (max-width: 420px){
+ .daily-forecast-simulation .cal-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .daily-forecast-simulation .cal-form label,
+ .daily-forecast-simulation .cal-form input{min-width:0}
+ .daily-forecast-simulation .cal-form button[type=submit]{grid-column:1/-1;justify-content:center;min-height:44px}
+}
