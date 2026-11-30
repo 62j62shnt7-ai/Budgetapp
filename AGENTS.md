@@ -17,24 +17,16 @@ This file provides context and operational rules for AI agents working in this r
 ---
 
 ## 2. Directory Structure Map
-The map groups current and retained legacy components by feature.
+The map groups the active workspace and shared components by feature.
 
 ```
 src/
 ├── components/               # Feature-based UI components
-│   ├── Accounts/             # AccountsView — bank/cash balances, CD maturity
-│   ├── Calendar/            # Active Daily workspace: Today (DailyToday), cash outlook, cards, ledgers (InlinePayment), settings and planning
-│   ├── Cashflow/             # CashflowView (largest view) + SalaryStructure/Installments/ExpenseMix sections
-│   ├── Common/               # Modal, ErrorBoundary, UndoToast (showAppNotice/requestAppConfirm), LedgerFilterBar, DriveReconnectBanner
-│   ├── Dashboard/            # DashboardView — net worth, health index, forecast chart
-│   ├── Deficits/             # DeficitsView — deficit timeline & remediation
-│   ├── Forecast/             # ForecastChart
-│   ├── History/              # HistoryView + HistorySummaryTab + HistoryAnalyticsSection
-│   ├── Jobs/                 # JobsView — project billing, logged days, payments
-│   ├── Layout/               # App shell: Sidebar, Topbar, BottomNav, MobileActionSheet
-│   ├── Modals/               # EntryModal, QuickAddModal (CommandPaletteModal), JobModals, DataToolsModal, DriveSyncModal, SyncConflictModal, Loan/Storage/Rate modals, AffectedRecordsModal
-│   ├── Rates/                # RatesView — currency & gold rates editor
-│   └── Storage/              # StorageView — physical assets & valuables
+│   ├── Calendar/            # Daily workspace, dashboard, ledgers, money views and planning
+│   ├── Common/              # Modal, ErrorBoundary, UndoToast, DriveReconnectBanner, editor lease
+│   ├── Forecast/            # Interactive ForecastChart
+│   ├── Layout/              # Account setup and workspace preferences
+│   └── Modals/              # Entry, transfer, payment, project, asset, sync, and backup dialogs
 ├── engine/                   # Pure financial math. NO React/JSX/Zustand imports.
 │   ├── creditCards.ts        # Card detection, settlement dates, dues aggregation
 │   ├── creditDueAlerts.ts    # Account-funding shortfall alerts before due dates
@@ -111,7 +103,7 @@ test/                         # See section 4 — wired individually into npm sc
 
 ### B. State Management (`src/store/useBudgetStore.ts`)
 * All global application state is coordinated via `useBudgetStore`.
-* **Subscribe with a selector.** `const { a, b } = useBudgetStore()` subscribes to the *entire* store, so any `set()` re-renders the component. For anything that re-renders often, use the shallow pattern already proven in `DeficitsView.tsx`:
+* **Subscribe with a selector.** `const { a, b } = useBudgetStore()` subscribes to the *entire* store, so any `set()` re-renders the component. For anything that re-renders often, use the shallow selector pattern used in `CalendarWorkspace.tsx`:
   ```tsx
   const { accounts, entries, runTransaction } = useBudgetStore(
     useShallow((state) => ({ accounts: state.accounts, entries: state.entries, runTransaction: state.runTransaction }))
@@ -124,7 +116,7 @@ test/                         # See section 4 — wired individually into npm sc
   4. Wrap multi-step mutations in `runTransaction(label, fn)` so undo/redo reverts them atomically.
   5. Persist through `saveStorage`/`persistFinancialSnapshot`. Never call bare `localStorage.setItem` inside an action: an unguarded `QuotaExceededError` escapes the transaction body and is caught by `runTransaction`'s rollback, silently reverting a legitimate edit.
 * **`loadStorage` validates fallback shapes** through `validateFallbackShape` in `common.ts`, including financial collection guards. Keep validation current when adding persisted keys; a generic `as T` cast alone does not validate stored data.
-* Modals: `Modal` (via `showModal()`) renders in the top layer and hides plain `<dialog open>` elements. Never open two modals simultaneously; queue the follow-up (see `pendingDeductRef` in `CashflowView.tsx`) and open it after the first closes. **Always build new dialogs on `Common/Modal`** — a plain `<dialog open>` is not in the top layer, so any `Modal` opened later paints over it and its buttons become unclickable, no `zIndex` can fix that.
+* Build new dialogs on `Common/Modal` and let the component handle native top-layer cleanup and focus. Queue follow-up payment dialogs until the previous one closes. Do not add a separate backdrop or try to use `z-index` to stack a plain dialog above a native modal.
 
 ### C. TypeScript & Type Safety
 * Never use `any`. Always use explicit interfaces or discriminated unions defined in `src/types/index.ts`.
@@ -139,12 +131,8 @@ test/                         # See section 4 — wired individually into npm sc
 
 ### E. Navigation Intents & Interactive Deep-Linking (`NavigationIntent`)
 * Cross-view navigation must use `useBudgetStore.getState().navigateTo(tab, filters)`.
-* **Row Targeting & Glow Animation:** Consuming table views (`CashflowView`, `HistoryView`) must:
-  - Assign `id="<view>-row-${id}"`, `data-entry-id`, and `data-legacy-id` to the table row (`<tr>`).
-  - Attach `.entry-row-targeted` when `highlightedEntryId === entry.id || highlightedEntryId === legacyId`.
-  - Smooth-scroll the row to center (`scrollIntoView({ behavior: 'smooth', block: 'center' })`) with double-check fallback.
-* **Filter Reset Consistency:** When routing without explicit category or search filters (e.g. from Deficits View), consuming views must reset unspecified filters (`category: 'all'`, `type: 'all'`, `search: ''`) so the target row is rendered within its full ledger context.
-* **Interactive Summary Rows:** Make clickable metrics and cards keyboard accessible: include `.history-summary-clickable-row`, `tabIndex={0}`, `role="button"`, and both mouse and keyboard handlers (`onKeyDown` for Enter / Space).
+* Daily ledger deep links use `Calendar/CalendarLedger.tsx` to select the appropriate view, reveal the target entry and scroll it into view. Do not force old filter state onto a navigation intent that needs the full ledger.
+* Use semantic buttons for clickable metrics or rows, with keyboard access and visible focus.
 
 ---
 
