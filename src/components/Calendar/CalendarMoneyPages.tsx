@@ -108,7 +108,7 @@ export function CalendarAccounts({onTransfer,onSetup,preferences}: {
  </div><aside className="cal-stack cal-inspector">
   <Sheet kicker="ACCOUNT DETAILS" title={selected?.name??'Account setup'}>
    {selected&&<><Item label="Cash now" amount={money(selected.balance)} tone={selected.balance<0?'out':undefined}/>
-    {edited?.key===key?<form className="cal-form" onSubmit={saveBalance}><label>Balance (EGP)<input type="number" step=".01" required value={edited.value} onChange={e=>setEdited({...edited,value:e.target.value})}/></label><button type="submit" className="cal-button cal-primary">Save balance</button><Action onClick={()=>setEdited(null)}>Cancel</Action></form>:
+    {edited?.key===key?<form data-refresh-draft="" className="cal-form" onSubmit={saveBalance}><label>Balance (EGP)<input type="number" step=".01" required value={edited.value} onChange={e=>setEdited({...edited,value:e.target.value})}/></label><button type="submit" className="cal-button cal-primary">Save balance</button><Action onClick={()=>setEdited(null)}>Cancel</Action></form>:
      <div className="cal-actions cal-action-footer"><Action onClick={()=>setEdited({key,base:selected.balance,value:String(selected.balance)})}>Edit balance</Action><Action onClick={()=>navigate('cashflow',{account:key})}>View entries</Action></div>}
    </>}
    <div className="cal-actions cal-action-footer"><Action icon={Landmark} onClick={onSetup}>Account setup</Action></div>
@@ -116,7 +116,7 @@ export function CalendarAccounts({onTransfer,onSetup,preferences}: {
   </Sheet>
   <Sheet kicker="PAYMENT SETTINGS" title="InstaPay fee rule">
    <p className="cal-note">Changes apply to new payments only. Saved fees stay as recorded.</p><Item label="Rate" amount={(config.rate*100).toFixed(2)+'%'}/><Item label="Minimum / maximum" amount={money(config.minimum)+' / '+money(config.maximum)}/>
-   {!feeOpen?<Action onClick={()=>{setFeeStatus('');setFeeOpen(true);}}>Unlock fee admin</Action>:<form className="cal-form" onSubmit={e=>{
+   {!feeOpen?<Action onClick={()=>{setFeeStatus('');setFeeOpen(true);}}>Unlock fee admin</Action>:<form data-refresh-draft="" className="cal-form" onSubmit={e=>{
     e.preventDefault();const f=new FormData(e.currentTarget);const rate=Number(f.get('rate'))/100,min=Number(f.get('min')),max=Number(f.get('max'));
     if(!feeOpen)return;
     if(![rate,min,max].every(Number.isFinite)||rate<0||min<0||max<min){setFeeStatus('Enter a non-negative rate and a maximum at least as large as the minimum.');return;}
@@ -184,7 +184,7 @@ export function CalendarAssets({onAdd}: {onAdd:()=>void}) {
      <Item label="Value today" amount={money(computeAssetEgpValue(selected,rates))}/>
      <Item label="Rate source" amount={selected.rateSource??'manual'} />
      <Item label="Location" amount={selectedLocation?.locationLabel}/>
-     {mode==='edit'&&<form className="cal-form" onSubmit={editAsset}>
+     {mode==='edit'&&<form data-refresh-draft="" className="cal-form" onSubmit={editAsset}>
       <label>Name<input name="name" required defaultValue={selected.name}/></label>
       <label>Location<select name="location" defaultValue={locationValue}>{Array.from(locationOptions).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
       <label>Quantity<input name="quantity" type="number" min="0" step="any" required defaultValue={selected.quantity}/></label>

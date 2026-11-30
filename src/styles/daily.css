@@ -342,3 +342,7 @@
  .daily-forecast-simulation .cal-form input{min-width:0}
  .daily-forecast-simulation .cal-form button[type=submit]{grid-column:1/-1;justify-content:center;min-height:44px}
 }
+
+@media (max-width: 850px){
+ .daily-app .cal-header-actions .cal-icon{width:44px;height:44px;min-height:44px}
+}

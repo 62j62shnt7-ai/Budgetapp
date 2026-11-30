@@ -1180,9 +1180,7 @@ dialog[open] {
   transform: scale(0.96) translateY(6px);
   transition:
     opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-    overlay 0.22s allow-discrete,
-    display 0.22s allow-discrete;
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 dialog.native-dialog[open],
@@ -1197,18 +1195,7 @@ dialog[open] {
   }
 }
 
-/* Use a dim scrim only; do not leave a composited full-page blur when a
-   dialog closes. Legacy dialogs opened via the open attribute need a
-   fallback scrim, while showModal() dialogs own their native backdrop. */
-body:has(dialog[open]:not(:modal))::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  background: rgba(8, 9, 18, 0.52);
-  z-index: 9990;
-  pointer-events: none;
-}
-
+/* All dialogs use a native, dim-only scrim; no page-wide composited blur. */
 dialog::backdrop {
   background: transparent;
 }
@@ -1217,8 +1204,7 @@ dialog[open]::backdrop {
   background: rgba(8, 9, 18, 0.52);
 }
 
-[data-theme="light"] dialog[open]::backdrop,
-[data-theme="light"] body:has(dialog[open]:not(:modal))::after {
+[data-theme="light"] dialog[open]::backdrop {
   background: rgba(15, 23, 42, 0.45);
 }
 
@@ -4340,8 +4326,6 @@ input[type="date"]::-webkit-date-and-time-value {
   position: fixed;
   inset: 0;
   background: rgba(10, 16, 14, 0.65);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   z-index: 10000;
   display: flex;
   flex-direction: column;
@@ -8322,7 +8306,6 @@ textarea:focus-visible, [tabindex="0"]:focus-visible {
 
 .mobile-action-sheet-backdrop {
   background: rgba(5, 7, 14, 0.55);
-  backdrop-filter: blur(3px);
 }
 
 .mobile-action-sheet .action-sheet-header {
@@ -8899,3 +8882,9 @@ button.history-home-funding:focus-visible {
   outline-offset: 2px;
 }
 
+
+/* Keep the dialog surface and its dismissible scrim off the blur compositor. */
+dialog.native-dialog, dialog.native-dialog::backdrop {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}

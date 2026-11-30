@@ -109,6 +109,7 @@ try{
      await p.getByRole('heading',{name,exact:true}).first().waitFor();
      const header=p.locator('.daily-page-heading');
      assert.equal(await header.getByRole('heading',{level:1,name,exact:true}).count(),1);
+     assert.ok(await button('Refresh app',p.locator('.cal-header-actions')).isVisible());
      for(const label of [/^Undo/,/^Redo/])assert.ok(await header.getByRole('button',{name:label}).isVisible());
      if(width<=680){
       const compact=await header.evaluate(e=>{
@@ -157,6 +158,13 @@ try{
    await inline.waitFor();
    await inline.getByLabel('Funding').selectOption('cib');
    await check('Expanded partial payment','#cashflow');
+   if(width===390){
+    await button('Refresh app',p.locator('.cal-header-actions')).click();
+    const prompt=p.getByRole('dialog',{name:'Refresh the app?'});
+    await prompt.getByRole('button',{name:'Keep editing',exact:true}).click();
+    await prompt.waitFor({state:'detached'});
+    assert.ok(await inline.isVisible(),'Cancelling refresh must keep the payment draft');
+   }
    await button('Cancel',inline).click();
    await p.getByRole('group',{name:'Cash flow view'}).getByRole('button',{name:'Salary & installments'}).click();
    await check('Salary and installments','#cashflow');
@@ -172,17 +180,40 @@ try{
    assert.equal(await salary.getByLabel('Pay day').first().isVisible(),false);
    await salaryToggle.click();
    assert.equal(await salary.getByLabel('Pay day').count(),draftCount);
+   const noScrim=async(label)=>{
+      assert.equal(await p.locator('dialog[open],.mobile-action-sheet-backdrop').count(),0,label);
+      assert.equal(await p.evaluate(()=>getComputedStyle(document.body,'::after').content),'none',label);
+      await button('Refresh app',p.locator('.cal-header-actions')).click({trial:true});
+   };
+   const assertNative=async(dlg,label)=>{
+      assert.ok(await dlg.evaluate(e=>e.matches(':modal')),label);
+      assert.deepEqual(await dlg.evaluate(e=>[
+       getComputedStyle(e).backdropFilter,
+       getComputedStyle(e,'::backdrop').backdropFilter,
+      ]),['none','none'],label);
+   };
+   const dismissOutside=async(dlg,label)=>{
+      // The test uses a real hit-tested point on the native scrim, not a scripted click.
+      const pt=await dlg.evaluate(e=>{
+       const r=e.getBoundingClientRect();
+       return [[3,3],[innerWidth-4,3],[3,innerHeight-4],[innerWidth-4,innerHeight-4]].find(([x,y])=>
+        (x<r.left||x>r.right||y<r.top||y>r.bottom)&&document.elementFromPoint(x,y)===e);
+      });
+      assert.ok(pt,'Expected visible outside area: '+label);
+      if(width<851)await p.touchscreen.tap(...pt);else await p.mouse.click(...pt);
+   };
    const modal=async(label,trigger,selector='dialog[open]')=>{
       await trigger.click();
       const dlg=p.locator(selector).last();
       await dlg.waitFor();await check(label,selector);
-      if(width<=820){
-        const a=dlg.getByRole('button',{name:/^Close(?: dialog)?$/}).first();
-        if(await a.count())await a.click({trial:true});
-      }
+      await assertNative(dlg,label);
       const close=dlg.getByRole('button',{name:/^Close(?: dialog)?$/}).first();
-      if(await close.count())await close.click();else await p.keyboard.press('Escape');
+      if(width<=820&&await close.count())await close.click({trial:true});
+      if(width===390||width===1440)await dismissOutside(dlg,label);
+      else if(width===430||!(await close.count()))await p.keyboard.press('Escape');
+      else await close.click();
       await dlg.waitFor({state:'hidden'});
+      await noScrim(label);
    };
    await modal('Installment editor',button(/^QA installment/),'dialog:has(#installmentForm)');
    await go('history');
@@ -257,7 +288,22 @@ try{
    await button('More',nav).click();await check('More navigation','nav[aria-label="More views"]');
    await button('Plan',nav).click();await p.locator('#cashflow').waitFor();
    await go('tools');
-   await t.open();await check('Backup and restore','#dataToolsDialog');await t.clickClose();
+   await t.open();await check('Backup and restore','#dataToolsDialog');
+   await assertNative(t.dlg,'Backup and restore');
+   if(width===390||width===1440){
+    for(const [trigger,label] of [[/^View Dismissed Forecasts/,'Dismissed Forecasts'],[/^Scan Recurring Patterns/,'Recurring Series Scanner']]){
+     await button(trigger,t.dlg).click();
+     const nested=p.getByRole('dialog',{name:label,exact:true});
+     await nested.waitFor();
+     await assertNative(nested,label);
+     await p.keyboard.press('Escape');
+     await nested.waitFor({state:'detached'});
+     await assertNative(t.dlg,'Closing nested dialog must leave Backup open');
+    }
+    await dismissOutside(t.dlg,'Backup and restore');
+    await t.dlg.waitFor({state:'detached'});
+   }else await t.clickClose();
+   await noScrim('Backup and restore');
    await go('dashboard');await p.getByText('Test a purchase',{exact:true}).click();await check('Chart and what-if','#dashboard');
    const quick=width<=820?button('Quick expense'):button('Add expense').first();
    await modal('Expense editor',quick,'dialog.entry-dialog[open]');
@@ -270,6 +316,14 @@ try{
    assert.ok(await p.evaluate(()=>!document.querySelector('dialog[open]')&&!document.body.matches(':has(dialog[open])')));
    await button('Backup',p.locator('.cal-footer')).click({trial:true});
    assert.deepEqual(await t.snap(),base);
+   if(width===390||width===1440){
+    await Promise.all([
+     p.waitForEvent('framenavigated',frame=>frame===p.mainFrame()),
+     button('Refresh app',p.locator('.cal-header-actions')).click(),
+    ]);
+    await p.locator('#dashboard').waitFor();
+    assert.deepEqual(await t.snap(),base,'Refresh must preserve the complete saved backup');
+   }
    await t.close();
    console.log(width,'all ten screens and expanded workflows audited');
  }

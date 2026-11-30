@@ -37,7 +37,7 @@ export function CalendarPlan({onInstallment}: {onInstallment:(v?:Installment)=>v
     <ChevronDown size={18} aria-hidden="true"/>
    </summary>
    <div className="cal-actions"><Action onClick={()=>setEditing(editing?null:pattern.map(r=>({...r})))}>{editing?'Cancel edits':'Edit salary schedule'}</Action></div>
-  {editing?<form className="cal-form" onSubmit={e=>{e.preventDefault();if(editing.every(r=>Number.isInteger(r.day)&&r.day>=1&&r.day<=31&&Number.isFinite(r.amount)&&r.amount>=0)){useBudgetStore.getState().updateSalaryPattern(editing);setEditing(null);setStatus('Salary schedule saved.');}}}>
+  {editing?<form data-refresh-draft="" className="cal-form" onSubmit={e=>{e.preventDefault();if(editing.every(r=>Number.isInteger(r.day)&&r.day>=1&&r.day<=31&&Number.isFinite(r.amount)&&r.amount>=0)){useBudgetStore.getState().updateSalaryPattern(editing);setEditing(null);setStatus('Salary schedule saved.');}}}>
    {editing.map((r,i)=><div className="cal-salary-line" key={i}><label>Quarter month<select value={r.monthOffset} onChange={e=>update(i,{monthOffset:Number(e.target.value)})}>{[0,1,2].map(n=><option key={n} value={n}>{n+1}</option>)}</select></label>
    <label>Pay day<input type="number" min="1" max="31" required value={r.day} onChange={e=>update(i,{day:Number(e.target.value)})}/></label>
    <label>Amount (EGP)<input type="number" min="0" step=".01" required value={r.amount} onChange={e=>update(i,{amount:Number(e.target.value)})}/></label>

@@ -1,3 +1,4 @@
+import { NativeDialog } from '../Common/NativeDialog';
 import React, { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore } from '../../store/useBudgetStore';
@@ -100,7 +101,7 @@ export const LoanBridgeModal: React.FC<LoanBridgeModalProps> = ({ isOpen, onClos
   };
 
   return (
-    <dialog open className="native-dialog loan-dialog" onClick={(e) => e.target === e.currentTarget && onClose()} style={{ display: 'block', zIndex: 1000 }}>
+    <NativeDialog aria-label="Bridge Deficit / Loan" className="loan-dialog" onDismiss={onClose}>
       <form onSubmit={handleSubmit} className="entry-form entry-form-modern" id="loanBridgeForm">
         <div className="dialog-heading">
           <h3 style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', margin: 0 }}>
@@ -339,6 +340,6 @@ export const LoanBridgeModal: React.FC<LoanBridgeModalProps> = ({ isOpen, onClos
           </button>
         </div>
       </form>
-    </dialog>
+    </NativeDialog>
   );
 };

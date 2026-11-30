@@ -1,3 +1,4 @@
+import { NativeDialog } from '../Common/NativeDialog';
 import React, { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore } from '../../store/useBudgetStore';
@@ -97,11 +98,9 @@ export const StorageFxModal: React.FC<StorageFxModalProps> = ({
   };
 
   return (
-    <dialog
-      open
-      className="native-dialog"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      style={{ display: 'block', zIndex: 1000, maxWidth: '520px', width: 'min(520px, 94vw)' }}
+    <NativeDialog aria-label="Exchange / Sell to EGP"
+      onDismiss={onClose}
+      style={{ maxWidth: '520px', width: 'min(520px, 94vw)' }}
     >
       <form onSubmit={handleSubmit} className="entry-form" style={{ maxWidth: '100%' }}>
         <div className="dialog-heading">
@@ -205,6 +204,6 @@ export const StorageFxModal: React.FC<StorageFxModalProps> = ({
           </button>
         </div>
       </form>
-    </dialog>
+    </NativeDialog>
   );
 };

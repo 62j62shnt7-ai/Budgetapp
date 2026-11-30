@@ -359,16 +359,8 @@ export const App: React.FC = () => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!storageReady || requiresRecovery) return;
       if (e.key === 'Escape') {
-        const openDialogs = Array.from(document.querySelectorAll<HTMLDialogElement>('dialog.native-dialog[open]'));
-        const dialog = openDialogs.at(-1);
-        if (dialog) {
-          e.preventDefault();
-          const closeBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="Close"], button[aria-label="Close dialog"], button.close-dialog-btn');
-          if (closeBtn) {
-            closeBtn.click();
-            return;
-          }
-        }
+        // The browser sends cancel to the actual topmost native dialog.
+        if (document.querySelector('dialog[open]')) return;
         closeMobileSidebar();
         return;
       }

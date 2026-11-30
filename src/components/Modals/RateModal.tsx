@@ -1,3 +1,4 @@
+import { NativeDialog } from '../Common/NativeDialog';
 import React, { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore } from '../../store/useBudgetStore';
@@ -82,11 +83,9 @@ export const RateModal: React.FC<RateModalProps> = ({ isOpen, rateType = 'curren
   };
 
   return (
-    <dialog
-      open
-      className="native-dialog"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      style={{ display: 'block', zIndex: 1000, maxWidth: '500px', width: 'min(500px, 94vw)' }}
+    <NativeDialog aria-label={rateType === "currency" ? "Update Currency Rate" : "Update Gold Rate"}
+      onDismiss={onClose}
+      style={{ maxWidth: '500px', width: 'min(500px, 94vw)' }}
     >
       <form onSubmit={handleSubmit} className="entry-form" id="rateForm">
         <div className="dialog-heading">
@@ -138,6 +137,6 @@ export const RateModal: React.FC<RateModalProps> = ({ isOpen, rateType = 'curren
           </button>
         </div>
       </form>
-    </dialog>
+    </NativeDialog>
   );
 };

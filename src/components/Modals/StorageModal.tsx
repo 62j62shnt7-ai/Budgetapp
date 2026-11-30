@@ -1,3 +1,4 @@
+import { NativeDialog } from '../Common/NativeDialog';
 import React, { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore } from '../../store/useBudgetStore';
@@ -116,11 +117,9 @@ export const StorageModal: React.FC<StorageModalProps> = ({ isOpen, onClose }) =
   };
 
   return (
-    <dialog
-      open
-      className="native-dialog"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      style={{ display: 'block', zIndex: 1000, maxWidth: '560px', width: 'min(560px, 94vw)' }}
+    <NativeDialog aria-label="Add Storage Holding / Reserve"
+      onDismiss={onClose}
+      style={{ maxWidth: '560px', width: 'min(560px, 94vw)' }}
     >
       <form onSubmit={handleSubmit} className="entry-form" id="storageForm" style={{ maxWidth: '100%' }}>
         <div className="dialog-heading">
@@ -325,7 +324,7 @@ export const StorageModal: React.FC<StorageModalProps> = ({ isOpen, onClose }) =
           </button>
         </div>
       </form>
-    </dialog>
+    </NativeDialog>
   );
 };
 

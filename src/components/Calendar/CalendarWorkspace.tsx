@@ -1,6 +1,6 @@
 import { DRIVE_AVAILABLE } from '../../utils/buildMode';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Activity, ArrowDownLeft, ArrowLeftRight, Briefcase, CalendarDays, CircleAlert, Cloud, CloudOff, Coins, CreditCard, Database, History, Landmark, Moon, Plus, Search, Settings, Undo2, Redo2 } from 'lucide-react';
+import { Activity, ArrowDownLeft, ArrowLeftRight, Briefcase, CalendarDays, CircleAlert, Cloud, CloudOff, Coins, CreditCard, Database, History, Landmark, Moon, Plus, RefreshCw, Search, Settings, Undo2, Redo2 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore } from '../../store/useBudgetStore';
 import type { CashEntry, CreditDueFundingAlert, Installment, ViewTab } from '../../types';
@@ -8,6 +8,7 @@ import type { WorkspacePreferences } from '../Layout/workspacePreferences';
 import { requestAppConfirm } from '../Common/UndoToast';
 import { confirmStorageWrites, getPersistenceError, onPersistenceChange } from '../../utils/storageAdapter';
 import { getSyncStatusPresentation } from '../../utils/syncPresentation';
+import { reloadWorkspace } from '../../utils/appRefresh';
 import { useAppUpdateStatus } from '../../hooks/useAppUpdateStatus';
 import { Action, Item, Sheet, shortDate } from './CalendarPrimitives';
 import { CalendarRunway, CalendarCards, useCalendarMoney } from './CalendarRunway';
@@ -40,6 +41,28 @@ export function CalendarWorkspace(props:Props) {
  const [months,setMonths]=useState(12),[plan,setPlan]=useState(false),[menu,setMenu]=useState(false);
  const [historySaving,setHistorySaving]=useState(false);
  const [historyNotice,setHistoryNotice]=useState('');
+ const [refreshing,setRefreshing]=useState(false);
+ const [refreshError,setRefreshError]=useState('');
+ const refreshLock=useRef(false);
+ async function refreshApp(){
+  if(refreshLock.current)return;
+  refreshLock.current=true;
+  setRefreshing(true);
+  setRefreshError('');
+  try{
+   if((props.editor || document.querySelector('[data-refresh-draft]')) && !await requestAppConfirm({
+    title:'Refresh the app?',message:'An edit form is open. Refreshing will discard its draft, not your saved budget.',
+    confirmLabel:'Refresh app',cancelLabel:'Keep editing',
+   }))return;
+   await confirmStorageWrites();
+   await reloadWorkspace();
+  }catch{
+   setRefreshError('Refresh was stopped because changes could not be saved. Retry saving before refreshing.');
+  }finally{
+   refreshLock.current=false;
+   setRefreshing(false);
+  }
+ }
  const historyLock=useRef(false);
  async function persistHistory(action:'undo'|'redo'){
   if(historyLock.current)return;
@@ -120,6 +143,7 @@ export function CalendarWorkspace(props:Props) {
     {menu&&<nav className="cal-more-pop" aria-label="More views">{more.map(renderLink)}</nav>}
    </div></nav>
    <div className="cal-header-actions"><button className="cal-icon" type="button" aria-label="Search and commands" onClick={props.onSearch}><Search size={17}/></button>
+   <button className="cal-icon daily-refresh" type="button" aria-label="Refresh app" title={updateStatus==='Update ready'?'Refresh to apply update':'Refresh app'} disabled={refreshing} aria-busy={refreshing} onClick={()=>void refreshApp()}><RefreshCw size={17} aria-hidden="true"/></button>
    <Action primary icon={Plus} onClick={()=>props.onNew('expense')}>Add expense</Action></div>
   </header>
   <div className="cal-body">
@@ -139,6 +163,7 @@ export function CalendarWorkspace(props:Props) {
       </div>
     </div>
    </header>
+   {refreshError&&<p className="cal-note" role="alert">{refreshError}</p>}
    {(historySaving||historyNotice)&&<p className="cal-note" role="status">{historySaving?'Saving history change…':historyNotice}</p>}
    <div id={tab}>{section()}</div>
    <footer className="cal-footer"><span>Budget Control · Daily</span><div className="cal-actions"><Action icon={Database} onClick={props.onData}>Backup</Action><Action icon={Moon} onClick={()=>go('tools')}>Settings</Action></div></footer>

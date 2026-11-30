@@ -1,3 +1,4 @@
+import { NativeDialog } from '../Common/NativeDialog';
 import React, { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore } from '../../store/useBudgetStore';
@@ -95,11 +96,9 @@ export const JobFormModal: React.FC<JobFormModalProps> = ({ isOpen, jobToEdit, o
   };
 
   return (
-    <dialog
-      open
-      className="native-dialog"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      style={{ display: 'block', zIndex: 1000, maxWidth: '580px', width: 'min(580px, 94vw)' }}
+    <NativeDialog aria-label={jobToEdit ? "Edit Part-Time Job" : "Add Part-Time Job"}
+      onDismiss={onClose}
+      style={{ maxWidth: '580px', width: 'min(580px, 94vw)' }}
     >
       <form onSubmit={handleSubmit} className="entry-form" id="jobForm" style={{ maxWidth: '100%' }}>
         <div className="dialog-heading">
@@ -236,7 +235,7 @@ export const JobFormModal: React.FC<JobFormModalProps> = ({ isOpen, jobToEdit, o
           </button>
         </div>
       </form>
-    </dialog>
+    </NativeDialog>
   );
 };
 
@@ -283,11 +282,9 @@ export const JobLogDayModal: React.FC<JobLogDayModalProps> = ({ isOpen, jobId, o
   };
 
   return (
-    <dialog
-      open
-      className="native-dialog"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      style={{ display: 'block', zIndex: 1000, maxWidth: '520px', width: 'min(520px, 94vw)' }}
+    <NativeDialog aria-label="Log Day / Shift Worked"
+      onDismiss={onClose}
+      style={{ maxWidth: '520px', width: 'min(520px, 94vw)' }}
     >
       <form onSubmit={handleSubmit} className="entry-form" id="jobLogDayForm" style={{ maxWidth: '100%' }}>
         <div className="dialog-heading">
@@ -354,7 +351,7 @@ export const JobLogDayModal: React.FC<JobLogDayModalProps> = ({ isOpen, jobId, o
           </button>
         </div>
       </form>
-    </dialog>
+    </NativeDialog>
   );
 };
 
@@ -408,11 +405,9 @@ export const JobExpenseModal: React.FC<JobExpenseModalProps> = ({ isOpen, jobId,
   };
 
   return (
-    <dialog
-      open
-      className="native-dialog"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      style={{ display: 'block', zIndex: 1000, maxWidth: '520px', width: 'min(520px, 94vw)' }}
+    <NativeDialog aria-label="Log Job Expense"
+      onDismiss={onClose}
+      style={{ maxWidth: '520px', width: 'min(520px, 94vw)' }}
     >
       <form onSubmit={handleSubmit} className="entry-form" id="jobExpenseForm" style={{ maxWidth: '100%' }}>
         <div className="dialog-heading">
@@ -492,7 +487,7 @@ export const JobExpenseModal: React.FC<JobExpenseModalProps> = ({ isOpen, jobId,
           </button>
         </div>
       </form>
-    </dialog>
+    </NativeDialog>
   );
 };
 
@@ -791,11 +786,9 @@ export const JobPaymentModal: React.FC<JobPaymentModalProps> = ({ isOpen, jobId,
   };
 
   return (
-    <dialog
-      open
-      className="native-dialog"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      style={{ display: 'block', zIndex: 1000, maxWidth: '560px', width: 'min(560px, 94vw)' }}
+    <NativeDialog aria-label="Record Job Payment"
+      onDismiss={onClose}
+      style={{ maxWidth: '560px', width: 'min(560px, 94vw)' }}
     >
       <form onSubmit={handleSubmit} className="entry-form" id="jobPaymentForm" style={{ maxWidth: '100%' }}>
         <div className="dialog-heading">
@@ -1024,7 +1017,7 @@ export const JobPaymentModal: React.FC<JobPaymentModalProps> = ({ isOpen, jobId,
           </button>
         </div>
       </form>
-    </dialog>
+    </NativeDialog>
   );
 };
 
@@ -1177,11 +1170,9 @@ export const JobForecastModal: React.FC<JobForecastModalProps> = ({ isOpen, jobI
   const projectedEgp = Math.round((Number(forecastAmount) || 0) * fin.fxRate);
 
   return (
-    <dialog
-      open
-      className="native-dialog"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      style={{ display: 'block', zIndex: 1000, maxWidth: '520px', width: 'min(520px, 94vw)' }}
+    <NativeDialog aria-label="Schedule Invoiced Income in Forecast"
+      onDismiss={onClose}
+      style={{ maxWidth: '520px', width: 'min(520px, 94vw)' }}
     >
       <form onSubmit={handleSubmit} className="entry-form" id="jobForecastForm" style={{ maxWidth: '100%' }}>
         <div className="dialog-heading">
@@ -1273,6 +1264,6 @@ export const JobForecastModal: React.FC<JobForecastModalProps> = ({ isOpen, jobI
           </div>
         </div>
       </form>
-    </dialog>
+    </NativeDialog>
   );
 };

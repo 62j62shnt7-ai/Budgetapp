@@ -34,3 +34,25 @@ export async function executeAppRefresh(): Promise<void> {
     window.location.reload();
   }
 }
+
+/** Apply a waiting app update without purging the offline shell or any budget data. */
+export async function reloadWorkspace(): Promise<void> {
+  if (navigator.onLine && 'serviceWorker' in navigator) {
+    const workers = navigator.serviceWorker;
+    const waiting = (await workers.getRegistration().catch(() => undefined))?.waiting;
+    if (waiting) {
+      await new Promise<void>(resolve => {
+        const done = () => {
+          window.clearTimeout(timeout);
+          workers.removeEventListener('controllerchange', done);
+          resolve();
+        };
+        const timeout = window.setTimeout(done, 1800);
+        workers.addEventListener('controllerchange', done, { once: true });
+        try { waiting.postMessage({ action: 'skipWaiting' }); }
+        catch { done(); }
+      });
+    }
+  }
+  window.location.reload();
+}

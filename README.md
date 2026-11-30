@@ -17,7 +17,7 @@ Budget Control is a local-first personal budget and liquidity forecasting app. D
 | **More → Projects / Shortfalls** | Track work, project expenses and receivables; inspect overdue obligations and projected cash gaps. |
 | **More → Workspace** | Back up or restore data, export CSV, change appearance and manage Google Drive sync. |
 
-On phones, the main tabs and quick expense action sit at the bottom. Account, category and tag filters ignore capitalization. Undo/Redo counters and the Drive status are available in the workspace header. Values marked as projections are not recorded transactions.
+On phones, the main tabs and quick expense action sit at the bottom. Use the top-bar **Refresh app** button to reload or apply a waiting update without clearing saved budget data or the offline cache. Account, category and tag filters ignore capitalization. Undo/Redo counters and the Drive status are available in the workspace header. Values marked as projections are not recorded transactions.
 
 ### Keyboard shortcuts
 

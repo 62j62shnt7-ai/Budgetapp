@@ -23,7 +23,7 @@ The map groups the active workspace and shared components by feature.
 src/
 ├── components/               # Feature-based UI components
 │   ├── Calendar/            # Daily workspace, dashboard, ledgers, money views and planning
-│   ├── Common/              # Modal, ErrorBoundary, UndoToast, DriveReconnectBanner, editor lease
+│   ├── Common/              # NativeDialog, Modal, ErrorBoundary, UndoToast, DriveReconnectBanner, editor lease
 │   ├── Forecast/            # Interactive ForecastChart
 │   ├── Layout/              # Account setup and workspace preferences
 │   └── Modals/              # Entry, transfer, payment, project, asset, sync, and backup dialogs
@@ -116,7 +116,8 @@ test/                         # See section 4 — wired individually into npm sc
   4. Wrap multi-step mutations in `runTransaction(label, fn)` so undo/redo reverts them atomically.
   5. Persist through `saveStorage`/`persistFinancialSnapshot`. Never call bare `localStorage.setItem` inside an action: an unguarded `QuotaExceededError` escapes the transaction body and is caught by `runTransaction`'s rollback, silently reverting a legitimate edit.
 * **`loadStorage` validates fallback shapes** through `validateFallbackShape` in `common.ts`, including financial collection guards. Keep validation current when adding persisted keys; a generic `as T` cast alone does not validate stored data.
-* Build new dialogs on `Common/Modal` and let the component handle native top-layer cleanup and focus. Queue follow-up payment dialogs until the previous one closes. Do not add a separate backdrop or try to use `z-index` to stack a plain dialog above a native modal.
+* Use `Common/Modal` for standard dialog chrome or `Common/NativeDialog` when an existing form supplies its own heading and buttons. Mount only while open. The shared wrapper manages the real top layer, dismisses on Escape or a complete outside click, closes before DOM removal, and restores focus. Do not render a raw `<dialog open>`, add full-page blur, animate `overlay` or `display` on dismissal, or intercept native Escape at the application root.
+* Top-bar Refresh waits for confirmed local writes and uses `reloadWorkspace` to preserve the offline cache and saved budget. Mark inline edit forms with `data-refresh-draft` so Refresh can ask before discarding the draft. Do not call the cache-purge utility from the top bar.
 
 ### C. TypeScript & Type Safety
 * Never use `any`. Always use explicit interfaces or discriminated unions defined in `src/types/index.ts`.
@@ -145,7 +146,7 @@ To avoid breaking runtime errors and maintain test parity:
 
 `npm test` uses synthetic fixtures for math, storage, migration, backup round-trip, undo/redo and sync. `npm run build` runs those tests and type-checking before creating `dist/`.
 
-After `npx playwright install chromium`, run `npm run test:stabilization-ui` (atomic persistence, recovery and offline reload) and `npm run test:ui` (Daily mobile and desktop workflows and filters). The GitHub PR workflow runs these and a separate Drive-enabled isolated preview dismissal test. Use `node --import tsx` for standalone engine/store suites. Never place a real backup in the branch or build artifact. See [release checklist](docs/calendar-migration-checklist.md).
+After `npx playwright install chromium`, run `npm run test:stabilization-ui` (atomic persistence, recovery and offline reload) and `npm run test:ui` (Daily mobile and desktop workflows, filters, native dialog dismissal, and refresh persistence). The GitHub PR workflow runs these and a separate Drive-enabled isolated preview dismissal test. Use `node --import tsx` for standalone engine/store suites. Never place a real backup in the branch or build artifact. See [release checklist](docs/calendar-migration-checklist.md).
 
 ---
 

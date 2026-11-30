@@ -1,3 +1,4 @@
+import { NativeDialog } from '../Common/NativeDialog';
 import React, { useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore } from '../../store/useBudgetStore';
@@ -119,11 +120,9 @@ export const InstallmentModal: React.FC<InstallmentModalProps> = ({ isOpen, inst
   const accountKeys = Object.keys(accounts || {}).sort((a, b) => (a === 'hsbc' ? -1 : b === 'hsbc' ? 1 : 0));
 
   return (
-    <dialog
-      open
-      className="native-dialog"
-      onClick={(e) => e.target === e.currentTarget && close()}
-      style={{ display: 'block', zIndex: 1000, maxWidth: '580px', width: 'min(580px, 94vw)' }}
+    <NativeDialog aria-label={installmentToEdit ? "Edit installment" : "Add installment"}
+      onDismiss={close}
+      style={{ maxWidth: '580px', width: 'min(580px, 94vw)' }}
     >
       <form onSubmit={handleSubmit} className="entry-form" id="installmentForm">
         <div className="dialog-heading">
@@ -242,6 +241,6 @@ export const InstallmentModal: React.FC<InstallmentModalProps> = ({ isOpen, inst
             :<button className="primary-button" type="submit">{installmentToEdit ? 'Save changes' : 'Save installment'}</button>}
         </div>
       </form>
-    </dialog>
+    </NativeDialog>
   );
 };

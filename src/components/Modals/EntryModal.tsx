@@ -1,3 +1,4 @@
+import { NativeDialog } from '../Common/NativeDialog';
 import React, { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { inferTag, useBudgetStore } from '../../store/useBudgetStore';
@@ -160,10 +161,6 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     const dialog = dialogRef.current;
     if (!dialog) return;
 
-    const previousActiveElement = document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
-    if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
 
     const isMobile =
@@ -181,31 +178,9 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     }
     dialog.scrollTop = 0;
 
-    return () => {
-      if (dialog.open) dialog.close();
-      previousActiveElement?.focus();
-    };
   }, [isOpen, entryToEdit, initialType, inline]);
 
-  const handleDialogKeyDown = (event: React.KeyboardEvent<HTMLDialogElement>) => {
-    if (event.key !== 'Tab') return;
 
-    const focusableElements = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
-      'button:not(:disabled), input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled)'
-    )).filter((element) => element.getClientRects().length > 0);
-    if (focusableElements.length === 0) return;
-
-    const firstElement = focusableElements[0];
-    const lastElement = focusableElements[focusableElements.length - 1];
-
-    if (event.shiftKey && document.activeElement === firstElement) {
-      event.preventDefault();
-      lastElement.focus();
-    } else if (!event.shiftKey && document.activeElement === lastElement) {
-      event.preventDefault();
-      firstElement.focus();
-    }
-  };
 
   // Recurring options
   const [isRecurring, setIsRecurring] = useState<boolean>(false);
@@ -1759,18 +1734,13 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     </section>
   );
   return (
-    <dialog
+    <NativeDialog
       ref={dialogRef}
-      className="native-dialog entry-dialog"
+      className="entry-dialog"
       aria-labelledby="entryDialogTitle"
-      onKeyDown={handleDialogKeyDown}
-      onClick={(e) => e.target === e.currentTarget && closeEditor()}
-      onCancel={(e) => {
-        e.preventDefault();
-        closeEditor();
-      }}
+      onDismiss={closeEditor}
     >
       {editor}
-    </dialog>
+    </NativeDialog>
   );
 };

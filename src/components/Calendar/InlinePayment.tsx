@@ -79,7 +79,7 @@ export function InlinePayment({entry,onClose,initialAmount}:{entry:CashEntry;onC
   catch {setError('Still unable to save. Keep the page open and retry or use the recovery export.');}
   finally {lock.current=false;}
  }
- return <form className="cal-inline-payment" aria-label={'Payment for '+entry.category} onSubmit={commit}>
+ return <form data-refresh-draft="" className="cal-inline-payment" aria-label={'Payment for '+entry.category} onSubmit={commit}>
   <p className="cal-note"><strong>{initialAmount===undefined?'Partial payment':'Record payment'}</strong> · {money(remaining)} remaining</p>
   <fieldset disabled={status!=='idle'}>
    <label>Payment amount (EGP)<input required type="number" inputMode="decimal" min=".01" step=".01" max={remaining} value={amount} onChange={e=>setAmount(e.target.value)}/></label>

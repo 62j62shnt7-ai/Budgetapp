@@ -1,3 +1,4 @@
+import { NativeDialog } from '../Common/NativeDialog';
 import React, { useState, useRef, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore, STORAGE_KEYS } from '../../store/useBudgetStore';
@@ -279,12 +280,10 @@ export const DataToolsModal: React.FC<DataToolsModalProps> = ({
 
   return (
     <>
-      <dialog
-        open
+      <NativeDialog aria-label="Data Backup & System Tools"
         id="dataToolsDialog"
-        className="native-dialog"
-        onClick={(e) => e.target === e.currentTarget && onClose()}
-        style={{ display: 'block', zIndex: 1000, maxWidth: '720px', width: 'min(720px, 94vw)' }}
+        onDismiss={onClose}
+        style={{ maxWidth: '720px', width: 'min(720px, 94vw)' }}
       >
         <div className="dialog-heading">
           <h3 style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', margin: 0 }}>
@@ -547,15 +546,13 @@ export const DataToolsModal: React.FC<DataToolsModalProps> = ({
             Close
           </button>
         </div>
-      </dialog>
+      </NativeDialog>
 
       {/* Sub-modal: Dismissed & Deleted Forecasts Inspector */}
       {showDeletedModal && (
-        <dialog
-          open
-          className="native-dialog"
-          onClick={(e) => e.target === e.currentTarget && setShowDeletedModal(false)}
-          style={{ display: 'block', zIndex: 1050, maxWidth: '640px' }}
+        <NativeDialog aria-label="Dismissed Forecasts"
+          onDismiss={() => setShowDeletedModal(false)}
+          style={{ maxWidth: '640px' }}
         >
           <div className="dialog-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -667,16 +664,14 @@ export const DataToolsModal: React.FC<DataToolsModalProps> = ({
               Back to Tools
             </button>
           </div>
-        </dialog>
+        </NativeDialog>
       )}
 
       {/* Sub-modal: Recurring Series Scanner */}
       {showRecurringModal && (
-        <dialog
-          open
-          className="native-dialog"
-          onClick={(e) => e.target === e.currentTarget && setShowRecurringModal(false)}
-          style={{ display: 'block', zIndex: 1050, maxWidth: '680px' }}
+        <NativeDialog aria-label="Recurring Series Scanner"
+          onDismiss={() => setShowRecurringModal(false)}
+          style={{ maxWidth: '680px' }}
         >
           <div className="dialog-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -849,7 +844,7 @@ export const DataToolsModal: React.FC<DataToolsModalProps> = ({
               Back to Tools
             </button>
           </div>
-        </dialog>
+        </NativeDialog>
       )}
     </>
   );
