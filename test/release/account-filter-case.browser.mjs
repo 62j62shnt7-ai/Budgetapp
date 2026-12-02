@@ -112,4 +112,56 @@ try{
  assert.deepEqual(row.draws.map(d=>d.amount),[20.15,70]);
  assert.equal(saved.accountBalances.bank.balance,509.85);
  console.log('History payment can be corrected from the mobile inspector without editing the sibling payment.');
-}finally{await h.close();await browser.close();}
+}finally{await h.close();}
+
+try {
+ for (const width of [390, 1440]) {
+  const t=await setup(width);
+  try {
+   await t.restore({data:{cashEntries:[],accountBalances:{
+    hsbc:{name:'Sample HSBC',balance:100,maturityDay:15},
+    cib:{name:'Sample CIB',balance:200,maturityDay:15},
+   }}});
+   await t.go('accounts');
+   const transfer=t.p.getByRole('button',{name:'Transfer',exact:true});
+   const dialog=t.p.getByRole('dialog',{name:'Transfer Funds Between Accounts'});
+   const from=dialog.getByLabel(/From Account/),to=dialog.getByLabel(/To Account/);
+   const pair=async()=>[await from.inputValue(),await to.inputValue()];
+   const save=async amount=>{
+    await dialog.getByRole('spinbutton').fill(amount);
+    await dialog.getByRole('button',{name:'Transfer Funds',exact:true}).click();
+    await dialog.waitFor({state:'hidden'});
+   };
+   await t.p.getByRole('button',{name:/Sample CIB/}).click();
+   await transfer.click();
+   assert.deepEqual(await pair(),['cib','hsbc']);
+   assert.equal(await from.locator('option[value=hsbc]').isEnabled(),true,'Destination must also be selectable as the source');
+   await from.selectOption('hsbc');
+   assert.deepEqual(await pair(),['hsbc','cib']);
+   await save('12.34');
+   const first=await t.snap();
+   assert.equal(first.accountBalances.hsbc.balance,87.66);
+   assert.equal(first.accountBalances.cib.balance,212.34);
+   await transfer.click();
+   assert.deepEqual(await pair(),['cib','hsbc']);
+   await to.selectOption('cib');
+   assert.deepEqual(await pair(),['hsbc','cib']);
+   await to.selectOption('hsbc');
+   assert.deepEqual(await pair(),['cib','hsbc']);
+   await save('12.34');
+   const last=await t.snap();
+   assert.equal(last.accountBalances.hsbc.balance,100);
+   assert.equal(last.accountBalances.cib.balance,200);
+   const history=Object.values(last.accountBalances).flatMap(account=>account.transfers??[]);
+   assert.deepEqual(history.map(({from,to,amount})=>[from,to,amount]).sort(),[
+    ['cib','hsbc',12.34],['hsbc','cib',12.34],
+   ]);
+   await t.p.getByRole('button',{name:/Sample HSBC/}).click();
+   await transfer.click();
+   assert.deepEqual(await pair(),['hsbc','cib'],'The selected bank is the initial source');
+   await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+   await dialog.waitFor({state:'hidden'});
+   console.log(`Transfer account pickers and both saved directions passed at ${width}px.`);
+  } finally { await t.close(); }
+ }
+} finally { await browser.close(); }

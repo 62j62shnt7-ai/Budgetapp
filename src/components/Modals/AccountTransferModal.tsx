@@ -45,20 +45,17 @@ export const AccountTransferModal: React.FC<AccountTransferModalProps> = ({
   if (currentModalKey !== prevModalKey) {
     setPrevModalKey(currentModalKey);
     if (isOpen) {
-      const resolvedTo = initialToAccount && accounts[initialToAccount]
-        ? initialToAccount
-        : accountKeys.find((k) => k === 'hsbc') || accountKeys[0] || 'hsbc';
+      const requestedFrom = initialFromAccount && accounts[initialFromAccount] ? initialFromAccount : '';
+      const requestedTo = initialToAccount && accounts[initialToAccount] ? initialToAccount : '';
+      const destinations = accountKeys.filter((key) => key !== requestedFrom);
+      const resolvedTo = requestedTo
+        || (destinations.includes('hsbc') ? 'hsbc' : destinations[0] || '');
 
-      let resolvedFrom = initialFromAccount && accounts[initialFromAccount] && initialFromAccount !== resolvedTo
-        ? initialFromAccount
-        : '';
-
-      if (!resolvedFrom) {
-        const candidates = accountKeys
-          .filter((k) => k !== resolvedTo)
-          .sort((a, b) => Number(accounts[b]?.balance || 0) - Number(accounts[a]?.balance || 0));
-        resolvedFrom = candidates[0] || accountKeys.find((k) => k !== resolvedTo) || '';
-      }
+      const resolvedFrom = requestedFrom && requestedFrom !== resolvedTo
+        ? requestedFrom
+        : accountKeys
+          .filter((key) => key !== resolvedTo)
+          .sort((a, b) => Number(accounts[b]?.balance || 0) - Number(accounts[a]?.balance || 0))[0] || '';
 
       setFromAccount(resolvedFrom);
       setToAccount(resolvedTo);
@@ -73,19 +70,15 @@ export const AccountTransferModal: React.FC<AccountTransferModalProps> = ({
   const toAccObj = accounts[toAccount];
 
   const handleFromChange = (newFrom: string) => {
+    if (newFrom === toAccount) setToAccount(fromAccObj ? fromAccount : '');
     setFromAccount(newFrom);
-    if (toAccount === newFrom) {
-      const other = accountKeys.find((k) => k !== newFrom);
-      if (other) setToAccount(other);
-    }
+    setErrorMsg(null);
   };
 
   const handleToChange = (newTo: string) => {
+    if (newTo === fromAccount) setFromAccount(toAccObj ? toAccount : '');
     setToAccount(newTo);
-    if (fromAccount === newTo) {
-      const other = accountKeys.find((k) => k !== newTo);
-      if (other) setFromAccount(other);
-    }
+    setErrorMsg(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -181,6 +174,8 @@ export const AccountTransferModal: React.FC<AccountTransferModalProps> = ({
           </div>
         )}
 
+        {accountKeys.length < 2 && <p className="cal-note">Add a second bank account before making a transfer.</p>}
+
         <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '12px' }}>
           <span>From Account (Source):</span>
           <select
@@ -189,10 +184,11 @@ export const AccountTransferModal: React.FC<AccountTransferModalProps> = ({
             onChange={(e) => handleFromChange(e.target.value)}
             required
           >
+            <option value="" disabled>Select an account</option>
             {accountKeys.map((key) => {
               const acc = accounts[key];
               return (
-                <option key={key} value={key} disabled={key === toAccount}>
+                <option key={key} value={key}>
                   {acc.name || key.toUpperCase()} (Available: {formatMoney(Number(acc.balance || 0))})
                 </option>
               );
@@ -208,16 +204,19 @@ export const AccountTransferModal: React.FC<AccountTransferModalProps> = ({
             onChange={(e) => handleToChange(e.target.value)}
             required
           >
+            <option value="" disabled>Select an account</option>
             {accountKeys.map((key) => {
               const acc = accounts[key];
               return (
-                <option key={key} value={key} disabled={key === fromAccount}>
+                <option key={key} value={key}>
                   {acc.name || key.toUpperCase()} (Current: {formatMoney(Number(acc.balance || 0))})
                 </option>
               );
             })}
           </select>
         </label>
+
+        {accountKeys.length >= 2 && <p className="cal-note">Choose the account in the other field to swap the direction.</p>}
 
         <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '16px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -282,7 +281,7 @@ export const AccountTransferModal: React.FC<AccountTransferModalProps> = ({
           <button type="button" className="ghost-button" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="primary-button" disabled={saving}>
+          <button type="submit" className="primary-button" disabled={saving || !fromAccObj || !toAccObj || fromAccount === toAccount}>
             {saving ? 'Saving…' : 'Transfer Funds'}
           </button>
         </div>
