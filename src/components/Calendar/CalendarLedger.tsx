@@ -6,7 +6,7 @@ import { useBudgetStore } from '../../store/useBudgetStore';
 import { getEntryActualAmount, getEntryActualDate, getForecastCandidateEntries, isLoanInflow, isPartialTracked, getRemainingForecastAmount } from '../../engine/forecast';
 import { getCoveredCreditSettlementKeys, isCreditCardExpense, isCreditSettlementRow } from '../../engine/creditCards';
 import { getEntryTags } from '../../engine/tags';
-import { buildHomeAllocations, getHomePaymentParts, homePaymentKey, indexHomeFunding, projectHomeActuals, summarizeHomeAllocations } from '../../engine/homeAllocations';
+import { buildHomeAllocations, getHomePaymentParts, homePaymentKey, indexHomeFunding, isHomeExpense, projectHomeActuals, summarizeHomeAllocations } from '../../engine/homeAllocations';
 import { activityNet, buildActivityReport } from '../../engine/activityReport';
 import { resolveProjectPaymentDestination } from '../../engine/projectPaymentDestination';
 import { showAppNotice } from '../Common/UndoToast';
@@ -296,7 +296,7 @@ export function CalendarLedger({model, posted, onEdit, onAdd, onPlan}:{
     <ol className="cal-timeline cal-ledger">{results.slice(0,limit).map(e=>{const source=getOriginal(e);return <li key={e.id} className={highlight===e.id||selected===e.id?'selected':''} data-payment-open={payment?.row.id===e.id?true:undefined}>
       <time dateTime={date(e)}>{shortDate(date(e))}</time><i className={e.type==='income'?'credit':e.isCreditSettlement?'statement':''}/>
       <Item label={e.category} sub={<>{displayAccountName(e.account)}{e.tag?' · '+e.tag:''}{!posted&&e.date<model.today?' · carried forward':''}</>} amount={`${e.type==='income'?'+':'−'}${money(posted?actualFor(e):forecastAmount(e))}`} tone={e.type==='income'?'in':'out'} onClick={()=>{setSelected(e.id);setHome(null);setHomeError('');if(window.innerWidth<=850)requestAnimationFrame(()=>document.getElementById('ledger-inspector')?.scrollIntoView({block:'start'}));}}/>
-      {!posted&&(entries.some(row=>row.id===source.id)||/^(credit-settlement|installment)-/.test(source.id))&&supportsInlinePayment(source)&&source.amount>getEntryActualAmount(source,actuals)&&
+      {!posted&&(entries.some(row=>row.id===source.id)||/^(credit-settlement|installment)-/.test(source.id))&&supportsInlinePayment(source)&&(isHomeExpense(source)||source.amount>getEntryActualAmount(source,actuals))&&
        <button className="cal-button cal-inline-pay-button" type="button" aria-label={'Add partial payment for '+source.category}
         aria-expanded={payment?.row.id===e.id} onClick={()=>setPayment({entry:source,row:e})}>+ Payment</button>}
       {payment?.row.id===e.id&&<InlinePayment key={source.id} entry={payment.entry} onClose={()=>setPayment(null)}/>}

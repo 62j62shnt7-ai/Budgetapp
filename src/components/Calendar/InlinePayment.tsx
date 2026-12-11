@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore } from '../../store/useBudgetStore';
 import { DateUtils } from '../../engine/dateUtils';
 import { getEntryActualAmount } from '../../engine/forecast';
+import { isHomeExpense } from '../../engine/homeAllocations';
 import { calculateInstaPayFee } from '../../engine/instapayFees';
 import { isCreditCardExpense } from '../../engine/creditCards';
 import { normalizeCurrencyCode } from '../../engine/currency';
@@ -23,7 +24,11 @@ export function InlinePayment({entry,onClose,initialAmount}:{entry:CashEntry;onC
  const [fee,setFee]=useState(false),[error,setError]=useState('');
  const [status,setStatus]=useState<'idle'|'saving'|'retry'>('idle');
  const lock=useRef(false);
- const remaining=Math.max(0,round(entry.amount-getEntryActualAmount(entry,actuals)));
+ const flexibleHome=initialAmount===undefined&&isHomeExpense(entry);
+ const paid=getEntryActualAmount(entry,actuals);
+ const remaining=Math.max(0,round(entry.amount-paid));
+ const proposed=Number(amount);
+ const overBudget=flexibleHome?Math.max(0,round(paid+(Number.isFinite(proposed)&&proposed>0?proposed:0)-entry.amount)):0;
  const useFee=account!=='none'&&!isStatement(entry)&&fee;
  const feeAmount=useFee?calculateInstaPayFee(Number(amount),fees):0;
 
@@ -42,8 +47,9 @@ export function InlinePayment({entry,onClose,initialAmount}:{entry:CashEntry;onC
   const left=round(entry.amount-previous);
   const principal=Number(amount);
   const today=DateUtils.todayString();
-  if(!(principal>0)||round(principal)!==principal||principal>left||!date||date>today){
-   setError('Enter a payment up to '+money(Math.max(0,left))+' and a date no later than today.');return;
+  if(!Number.isFinite(principal)||!(principal>0)||round(principal)!==principal||(!flexibleHome&&principal>left)||!date||date>today){
+   setError(flexibleHome?'Enter a positive EGP amount and a date no later than today.':
+    'Enter a payment up to '+money(Math.max(0,left))+' and a date no later than today.');return;
   }
   const funding=state.accounts[account];
   const transferFee=useFee?calculateInstaPayFee(principal,state.instapayFeeConfig):0;
@@ -55,7 +61,8 @@ export function InlinePayment({entry,onClose,initialAmount}:{entry:CashEntry;onC
   setStatus('saving');
   try {
    state.runTransaction('Record payment: '+entry.category,()=>{
-    const total=round(previous+principal), closed=total>=entry.amount;
+    // A Home spending target is not a bill to close when the target is reached.
+    const total=round(previous+principal), closed=!flexibleHome&&total>=entry.amount;
     if(!isStatement(entry)) {
      // A virtual installment needs a stable stored row for each posted draw and its funding.
      state.updateEntry(entry.id,saved?{keepOngoing:true}:{...entry,keepOngoing:true});
@@ -80,9 +87,10 @@ export function InlinePayment({entry,onClose,initialAmount}:{entry:CashEntry;onC
   finally {lock.current=false;}
  }
  return <form data-refresh-draft="" className="cal-inline-payment" aria-label={'Payment for '+entry.category} onSubmit={commit}>
-  <p className="cal-note"><strong>{initialAmount===undefined?'Partial payment':'Record payment'}</strong> · {money(remaining)} remaining</p>
+  <p className="cal-note"><strong>{initialAmount===undefined?'Partial payment':'Record payment'}</strong> · {money(remaining)} {flexibleHome?'left in the Home budget':'remaining'}</p>
+  {overBudget>0&&<p className="cal-note">{money(overBudget)} over the Home budget after this payment. The budget is not a payment limit.</p>}
   <fieldset disabled={status!=='idle'}>
-   <label>Payment amount (EGP)<input required type="number" inputMode="decimal" min=".01" step=".01" max={remaining} value={amount} onChange={e=>setAmount(e.target.value)}/></label>
+   <label>Payment amount (EGP)<input required type="number" inputMode="decimal" min=".01" step=".01" max={flexibleHome?undefined:remaining} value={amount} onChange={e=>setAmount(e.target.value)}/></label>
    <label>Payment date<input required type="date" value={date} max={DateUtils.todayString()} onChange={e=>setDate(e.target.value)}/></label>
    <label className="cal-inline-payment-funding">Funding<select value={account} onChange={e=>{setAccount(e.target.value);setFee(false);}}>
     <option value="none">Record only</option>

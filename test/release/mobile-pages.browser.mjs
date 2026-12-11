@@ -62,6 +62,61 @@ const pages={
 };
 
 try{
+ {
+  const t=await setup(390);const {p,button,go,restore,snap}=t;
+  await restore({app:'budget-control',version:'2.0',data:{
+   accountBalances:{cib:{name:'QA CIB',balance:3000}},
+   cashEntries:[
+    {id:'home-cap',date:'2026-12-01',type:'expense',category:'Home',account:'none',amount:15000,actualAmount:14500,actualDate:'2026-12-01'},
+    {id:'fixed-bill',date:'2026-12-02',type:'expense',category:'QA fixed bill',account:'none',amount:500}
+   ]
+  }});
+  const before=await snap();
+  await go('cashflow');
+  const add=button('Add partial payment for Home');
+  const form=p.getByRole('form',{name:'Payment for Home',exact:true});
+  await add.click();
+  const amount=form.getByLabel('Payment amount (EGP)');
+  await amount.fill('1000');
+  assert.equal(await amount.evaluate(input=>input.validity.rangeOverflow),false,'Home budget should warn, not block, a real payment');
+  await form.getByText(/500.*over the Home budget/).waitFor();
+  await form.getByLabel('Funding').selectOption('cib');
+  await amount.fill('3000');
+  await form.getByLabel('Include InstaPay fee').check();
+  await button('Save payment',form).click();
+  await form.getByRole('alert').getByText(/does not have enough cash/).waitFor();
+  await amount.fill('1000');
+  await button('Save payment',form).click();
+  await form.waitFor({state:'hidden'});
+  await p.reload();
+  const after=await snap(), home=after.cashEntries.find(e=>e.id==='home-cap');
+  assert.equal(home.amount,15000);
+  assert.equal(after.entryActuals['home-cap'],15500);
+  assert.equal(home.isClosed,false);
+  assert.deepEqual(home.draws.map(d=>d.amount),[14500,1000]);
+  assert.equal(after.accountBalances.cib.balance,1999);
+  await add.click();
+  await form.getByLabel('Payment amount (EGP)').fill('250');
+  await button('Save payment',form).click();
+  await form.waitFor({state:'hidden'});
+  const recordOnly=await snap();
+  assert.equal(recordOnly.entryActuals['home-cap'],15750);
+  assert.deepEqual(recordOnly.accountBalances,after.accountBalances);
+  await button(/^Undo: Record payment: Home/).click();
+  await p.getByText('Undo saved on this device.',{exact:true}).waitFor();
+  assert.deepEqual(await snap(),after);
+  await button(/^Undo: Record payment: Home/).click();
+  await p.getByText('Undo saved on this device.',{exact:true}).waitFor();
+  assert.deepEqual(await snap(),before);
+  await button('Add partial payment for QA fixed bill').click();
+  const fixed=p.getByRole('form',{name:'Payment for QA fixed bill'});
+  const fixedAmount=fixed.getByLabel('Payment amount (EGP)');
+  await fixedAmount.fill('501');
+  assert.equal(await fixedAmount.evaluate(input=>input.validity.rangeOverflow),true);
+  await button('Cancel',fixed).click();
+  await t.close();
+  console.log('Home partial payments: over-budget warning, real funding safeguards, record-only, reload, repeat, and undo verified.');
+ }
  for(const width of [320,390,430,768,1440]){
    const t=await setup(width),{p,button,go}=t;
    await t.restore(fixture);
