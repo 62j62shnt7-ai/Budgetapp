@@ -7,7 +7,8 @@ const objectSections = [
   'accountBalances', 'accounts', 'ratesData', 'rates', 'entryActuals', 'entryActualDates',
   'creditDues', 'creditDueMonths', 'creditSettlementOverrides', 'instapayFeeConfig',
 ] as const;
-const ledgerKeys = ['cashEntries', 'entries', 'items', 'archivedEntries'] as const;
+const currentLedgerKeys = ['cashEntries', 'entries', 'items'] as const;
+const ledgerKeys = [...currentLedgerKeys, 'archivedEntries'] as const;
 const accountKeys = ['accountBalances', 'accounts'] as const;
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -26,6 +27,19 @@ function ledgerLike(value: unknown): value is Record<string, unknown> {
 
 function fail(reason: string): never {
   throw new Error(reason + ' Nothing was imported.');
+}
+
+export function readBackupLedger(payload: Record<string, unknown>, data: Record<string, unknown>) {
+  const sources = payload === data ? [data] : [data, payload];
+  const read = (keys: readonly string[]) => {
+    const [selected = [], ...others] = sources.flatMap(source =>
+      keys.map(key => source[key]).filter(Array.isArray),
+    );
+    if (others.some(rows => rows.length > 0 && JSON.stringify(rows) !== JSON.stringify(selected)))
+      fail('The backup contains conflicting copies of the ledger.');
+    return selected as unknown[];
+  };
+  return { current: read(currentLedgerKeys), archived: read(['archivedEntries']) };
 }
 
 export function validateBudgetRestore(payload: unknown): void {
@@ -63,8 +77,9 @@ export function validateBudgetRestore(payload: unknown): void {
     const removed = source.deletedForecasts;
     if (Array.isArray(removed) && !removed.every(id => typeof id === 'string')) fail('The dismissed forecast list is malformed.');
   }
+  const { current, archived } = readBackupLedger(payload, data);
   const marked = payload.app === 'budget-control' && ledgerKeys.some(key => Object.hasOwn(data, key));
-  const legacy = [...sources].some(source => ledgerKeys.some(key => Array.isArray(source[key]) && source[key].length > 0)
-    || accountKeys.some(key => record(source[key]) && Object.keys(source[key]).length > 0));
+  const legacy = current.length > 0 || archived.length > 0 || [...sources].some(source =>
+    accountKeys.some(key => record(source[key]) && Object.keys(source[key]).length > 0));
   if (!marked && !legacy) fail('No recognized budget entries or accounts were found in this file.');
 }

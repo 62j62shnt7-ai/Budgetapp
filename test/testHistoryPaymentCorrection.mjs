@@ -84,4 +84,14 @@ reset({...base,draws:undefined,amount:200,keepOngoing:true,actualAmount:70,isClo
 get().recordActual(base.id,110,'2025-03-10',{account:'bank',bankDebitRecorded:true});
 assert.equal(get().entries[0].draws[0].bankDebitRecorded,undefined);
 assert.equal(get().entries[0].draws[1].bankDebitRecorded,true);
+
+reset({...base,category:'Home',amount:110,isClosed:false,keepOngoing:true});
+get().correctHistoryPayment(base.id,0,draw,90,draw.date);
+assert.equal(get().entryActuals[base.id],110);
+assert.equal(get().entries[0].isClosed,false);
+assert.equal(get().entries[0].keepOngoing,true);
+get().correctHistoryPayment(base.id,0,get().entries[0].draws[0],100,draw.date);
+assert.equal(get().entryActuals[base.id],120);
+assert.equal(get().entries[0].isClosed,false);
+
 console.log('History payment corrections passed: totals, funding, original fee, undo/redo, stale edits, and backup.');

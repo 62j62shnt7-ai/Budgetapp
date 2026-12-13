@@ -22,6 +22,9 @@ const baseline=data();
 const checkpoints=(await restoreUndoHistoryFromStorage()).undoStack;
 assert.equal(checkpoints[0].label,'Data Import');
 for(const bad of [{unrelated:1},{},{data:{cashEntries:[]}},
+  {entries:baseline.cashEntries,data:{cashEntries:[]}},
+  {cashEntries:[],items:baseline.cashEntries},
+  {archivedEntries:baseline.cashEntries,data:{cashEntries:[],archivedEntries:[]}},
   {app:'not-budget',data:{cashEntries:[]}},{app:'budget-control',version:'3.0',data:{cashEntries:[]}},
   {app:'budget-control',data:{cashEntries:[],accountBalances:{cib:{balance:'not-a-number'}}}},
   {app:'budget-control',data:{cashEntries:[{amount:10,type:'expense',draws:{bad:1}}]}}]) {

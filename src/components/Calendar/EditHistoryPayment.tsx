@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { CashEntry, EntryDraw } from '../../types';
 import { DateUtils } from '../../engine/dateUtils';
+import { getEntryActualDate } from '../../engine/forecast';
 import { paymentCents, paymentFunding } from '../../engine/paymentCorrection';
 import { useBudgetStore } from '../../store/useBudgetStore';
 import { confirmStorageWrites, retryFailedStorageWrites } from '../../utils/storageAdapter';
@@ -14,7 +15,7 @@ export function EditHistoryPayment({ target: { entry, draw, index }, onClose }: 
   target: HistoryPaymentTarget; onClose: () => void;
 }) {
   const [amount, setAmount] = useState(String(draw.amount));
-  const [date, setDate] = useState(draw.date);
+  const [date, setDate] = useState(() => draw.date || getEntryActualDate(entry, useBudgetStore.getState().entryActualDates));
   const [originalFunding, setOriginalFunding] = useState<'' | 'debited' | 'record-only'>('');
   const [status, setStatus] = useState<'idle' | 'saving' | 'retry'>('idle');
   const [error, setError] = useState('');

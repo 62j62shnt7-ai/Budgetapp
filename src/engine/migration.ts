@@ -15,6 +15,7 @@ import type {
 import { DEFAULT_INSTAPAY_FEE_CONFIG, isValidInstaPayFeeConfig, normalizeInstaPayFeeConfig } from './instapayFees';
 import { DateUtils } from './dateUtils';
 import { inferTag } from './tags';
+import { readBackupLedger } from './backupValidation';
 import { defaultRates as currencyDefaultRates, getEffectiveEgpAmount, inferAssetLocation, normalizeCurrencyCode } from './currency';
 
 export interface MigratedBudgetDataset {
@@ -80,12 +81,14 @@ export function parseMoneyValue(value: unknown): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
-function normalizeImportedDraws(raw: unknown): EntryDraw[] | undefined {
+function normalizeImportedDraws(raw: unknown, fallbackDate: unknown): EntryDraw[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   return raw.map((item) => {
     const source = item && typeof item === 'object' ? item as Record<string, unknown> : {};
     const amount = parseMoneyValue(source.amount) ?? 0;
     const draw = { ...source, amount } as unknown as EntryDraw;
+    const date = source.date || fallbackDate;
+    if (typeof date === 'string' && date) draw.date = date.slice(0, 10);
     const fee = parseMoneyValue(source.instapayFeeAmount);
     if (fee === undefined || fee < 0) {
       delete draw.instapayFeeAmount;
@@ -183,7 +186,7 @@ export function migrateBackupPayload(raw: unknown): MigratedBudgetDataset {
       account: e.account === 'cash' ? 'cib' : (e.account || 'cib'),
       tag: e.tag || inferTag(e) || '',
       actualAmount: parseMoneyValue(e.actualAmount),
-      draws: normalizeImportedDraws(e.draws),
+      draws: normalizeImportedDraws(e.draws, e.actualDate || e.date),
     }));
 
     return {
@@ -241,9 +244,8 @@ export function migrateBackupPayload(raw: unknown): MigratedBudgetDataset {
   }
 
   // 1. Cash Entries
-  const rawEntries = data.cashEntries || data.entries || data.items || parsed.cashEntries || parsed.entries || [];
-  const rawArchived = data.archivedEntries || parsed.archivedEntries || [];
-  validateImportedLedger(rawEntries as unknown[], rawArchived as unknown[]);
+  const { current: rawEntries, archived: rawArchived } = readBackupLedger(parsed, data);
+  validateImportedLedger(rawEntries, rawArchived);
   const entries: CashEntry[] = (Array.isArray(rawEntries) ? rawEntries : []).map((rawItem: unknown, idx: number) => {
     const e = (rawItem && typeof rawItem === 'object' ? rawItem : {}) as Record<string, unknown>;
     const currency = normalizeCurrencyCode(typeof e.currency === 'string' ? e.currency : undefined) || 'EGP';
@@ -272,7 +274,7 @@ export function migrateBackupPayload(raw: unknown): MigratedBudgetDataset {
       currency,
       actualAmount: parseMoneyValue(e.actualAmount),
       actualDate: typeof e.actualDate === 'string' ? e.actualDate.slice(0, 10) : undefined,
-      draws: normalizeImportedDraws(e.draws),
+      draws: normalizeImportedDraws(e.draws, e.actualDate || e.date),
       splitCount: typeof e.splitCount === 'number' ? e.splitCount : undefined,
       splitIntervalDays: typeof e.splitIntervalDays === 'number' ? e.splitIntervalDays : undefined,
       plannedSplits: Array.isArray(e.plannedSplits) ? e.plannedSplits : undefined,
@@ -306,6 +308,7 @@ export function migrateBackupPayload(raw: unknown): MigratedBudgetDataset {
       account: e.account === 'cash' ? 'cib' : (typeof e.account === 'string' ? e.account : 'cib'),
       currency,
       actualAmount: parseMoneyValue(e.actualAmount) ?? amount,
+      draws: normalizeImportedDraws(e.draws, e.actualDate || e.date),
       archivedAt: typeof e.archivedAt === 'string' ? e.archivedAt : new Date().toISOString(),
     };
   });

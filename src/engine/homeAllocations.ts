@@ -71,7 +71,7 @@ function getPaymentParts(
 ) {
   if (entry.draws?.length) {
     return entry.draws.map((draw, drawIndex) => ({
-      date: draw.date,
+      date: draw.date || dates[entry.id] || entry.actualDate || entry.date,
       amount: principal(draw.amount),
       requested: principal(draw.paidFromHome),
       account: draw.account || entry.account,

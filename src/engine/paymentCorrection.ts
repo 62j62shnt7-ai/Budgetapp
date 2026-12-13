@@ -2,6 +2,7 @@ import type { CashEntry, EntryDraw } from '../types';
 import { isCreditCardExpense, isCreditSettlementRow } from './creditCards';
 import { normalizeCurrencyCode } from './currency';
 import { calculateInstaPayFee, isValidInstaPayFeeConfig } from './instapayFees';
+import { isHomeExpense } from './homeAllocations';
 
 export const paymentCents = (value: number) => Math.round(value * 100);
 
@@ -40,7 +41,9 @@ export function correctPartialPayment(
   const changedAmount = cents !== paymentCents(before.amount);
   const total = prior - paymentCents(before.amount) + cents;
   const planned = paymentCents(entry.amount);
-  if (!Number.isSafeInteger(total) || !Number.isSafeInteger(planned) || planned <= 0 || (total > planned && total > prior))
+  const flexibleHome = isHomeExpense(entry);
+  if (!Number.isSafeInteger(total) || (!flexibleHome &&
+      (!Number.isSafeInteger(planned) || planned <= 0 || (total > planned && total > prior))))
     throw new Error('The corrected payments would exceed the planned amount.');
   const funding = paymentFunding(before);
   const effective = funding === 'unknown' ? originalFunding : funding;
@@ -61,11 +64,12 @@ export function correctPartialPayment(
   if (changedAmount && funding === 'unknown') updated.bankDebitRecorded = effective === 'debited';
   draws[index] = updated;
   const actualDate = draws.map(draw => draw.date).filter(Boolean).sort().at(-1) ?? date;
-  const isClosed = changedAmount ? total >= planned : entry.isClosed;
+  const updateClosure = changedAmount && !flexibleHome;
+  const isClosed = total >= planned;
   return {
     updated: {
       ...entry, draws, actualAmount: total / 100, actualDate,
-      ...(changedAmount ? { isClosed, keepOngoing: !isClosed } : {}),
+      ...(updateClosure ? { isClosed, keepOngoing: !isClosed } : {}),
     },
     accountKey: before.account,
     debitDelta,

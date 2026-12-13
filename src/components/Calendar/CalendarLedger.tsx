@@ -134,7 +134,8 @@ export function CalendarLedger({model, posted, onEdit, onAdd, onPlan}:{
  const inAccount=(a:string)=>!account||filterKey(a)===account;
  const inTag=(tags:string[])=>!tag||(tag==='__untagged__'?!tags.length:tags.some(t=>filterKey(t)===tag));
  const tagsFor=(e:CashEntry,draw?:EntryDraw)=>[...getEntryTags(draw?{...e,draws:undefined}:e),...(draw?.tag??'').split(',').map(t=>t.trim()).filter(Boolean),...(isCreditCardExpense(e)?['Credit swipes']:e.isCreditSettlement||e.id.startsWith('credit-settlement-')?['Credit settlement']:[])];
- const drawMatch=(e:CashEntry,d:EntryDraw)=>inDates(d.date)&&inAccount(d.account||e.account)&&inTag(tagsFor(e,d));
+ const drawDate=(e:CashEntry,d:EntryDraw)=>d.date||getEntryActualDate(e,actualDates);
+ const drawMatch=(e:CashEntry,d:EntryDraw)=>inDates(drawDate(e,d))&&inAccount(d.account||e.account)&&inTag(tagsFor(e,d));
  const actualFor=(e:CashEntry)=>{
   const matched=e.draws?.filter(d=>drawMatch(e,d))??[];
   const gross=matched.length?matched.reduce((a,d)=>a+d.amount,0):getEntryActualAmount(e,actuals);
@@ -281,7 +282,7 @@ export function CalendarLedger({model, posted, onEdit, onAdd, onPlan}:{
       <button className="cal-button" type="button" aria-expanded={open} onClick={()=>setOpen(!open)}><Filter size={14}/>Filters</button>
       <Action onClick={reset}>Reset</Action></div>
     {open&&<div className="cal-filter-grid">
-      <label>Month<select aria-label="Month" value={month} onChange={e=>setMonth(e.target.value)}><option value="">All months</option>{unique(data.flatMap(e=>posted&&e.draws?.length?e.draws.map(d=>d.date.slice(0,7)):[date(e).slice(0,7)])).reverse().map(m=><option value={m} key={m}>{monthName(m)}</option>)}</select></label>
+      <label>Month<select aria-label="Month" value={month} onChange={e=>setMonth(e.target.value)}><option value="">All months</option>{unique(data.flatMap(e=>posted&&e.draws?.length?e.draws.map(d=>drawDate(e,d).slice(0,7)):[date(e).slice(0,7)])).reverse().map(m=><option value={m} key={m}>{monthName(m)}</option>)}</select></label>
       <label>Type<select aria-label="Type" value={type} onChange={e=>setType(e.target.value)}><option value="">All types</option><option value="expense">Expense</option><option value="income">Income</option></select></label>
       <label>Category<select aria-label="Category" value={category} onChange={e=>setCategory(e.target.value)}><option value="">All</option>{[...categoryOptions].map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
       <label>Account<select aria-label="Account" value={account} onChange={e=>setAccount(e.target.value)}><option value="">All</option>{accountOptions.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
@@ -343,9 +344,9 @@ export function CalendarLedger({model, posted, onEdit, onAdd, onPlan}:{
         <summary>Payment breakdown</summary>
         {posted && !admin && original.draws?.some(draw=>canCorrectPartialPayment(original,draw)) && <p className="cal-note">Enable Admin actions below to edit a partial payment.</p>}
         {original.draws?.map((d,i)=><div key={d.id??i} className="cal-transfer-line">
-          <Item label={shortDate(d.date)} sub={[displayAccountName(d.account),d.tag,d.note,d.instapayFeeAmount?`Fee ${money(d.instapayFeeAmount)}`:''].filter(Boolean).join(' · ')} amount={money(d.amount)}/>
+          <Item label={shortDate(drawDate(original,d))} sub={[displayAccountName(d.account),d.tag,d.note,d.instapayFeeAmount?`Fee ${money(d.instapayFeeAmount)}`:''].filter(Boolean).join(' · ')} amount={money(d.amount)}/>
           {posted&&admin&&canCorrectPartialPayment(original,d)&&<button type="button" className="cal-button"
-            aria-label={'Edit payment '+(i+1)+' on '+shortDate(d.date)} onClick={()=>setHistoryPayment({entry:original,draw:d,index:i})}>Edit</button>}
+            aria-label={'Edit payment '+(i+1)+' on '+shortDate(drawDate(original,d))} onClick={()=>setHistoryPayment({entry:original,draw:d,index:i})}>Edit</button>}
         </div>)}
       </details>}
       {posted&&homeParts.length>0&&<details className="cal-details"><summary>Home expense funding</summary>
