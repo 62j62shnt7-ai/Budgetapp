@@ -65,6 +65,39 @@ try{
  {
   const t=await setup(390);const {p,button,go,restore,snap}=t;
   await restore({app:'budget-control',version:'2.0',data:{
+    accountBalances:{hsbc:{name:'QA HSBC',balance:200}},
+    salaryAnchorMonth:'2026-12',
+    salaryPattern:[{monthOffset:0,day:20,amount:10000},{monthOffset:0,day:25,amount:2500}],
+    cashEntries:[
+      {id:'qa-legacy-salary',type:'income',category:'Salary',source:'salary',account:'hsbc',date:'2026-12-20',amount:10000},
+      {id:'qa-supplement',type:'income',category:'Salary',source:'salary',account:'hsbc',date:'2026-12-25',amount:2500}
+    ]
+  }});
+  await go('dashboard');
+  const openPlan=button('Open plan');
+  assert.equal(await openPlan.count(),1,'Only one Open plan button is visible at a time');
+  assert.ok(await openPlan.evaluate(el=>el.closest('.daily-page-heading')!==null && el.getBoundingClientRect().bottom<innerHeight));
+  await openPlan.tap();
+  await p.locator('#cashflow').waitFor();
+  const dates=()=>p.locator('.cal-ledger li > time').evaluateAll(rows=>rows.map(row=>row.dateTime));
+  assert.deepEqual(await dates(),['2026-12-20','2026-12-25']);
+  await p.locator('.cal-ledger li').filter({has:p.locator('time[datetime="2026-12-20"]')}).getByRole('button').first().tap();
+  await button('Edit or record actual').tap();
+  const form=p.locator('#entryForm');
+  await form.locator('input[name=date]').fill('2026-12-22');
+  await button('Update entry',form).tap();
+  await form.waitFor({state:'hidden'});
+  assert.deepEqual(await dates(),['2026-12-22','2026-12-25']);
+  await p.reload();await p.locator('#cashflow .cal-ledger li').first().waitFor();
+  assert.deepEqual(await dates(),['2026-12-22','2026-12-25'],'A refresh must not resurrect the original salary');
+  const data=await snap();
+  assert.equal(data.cashEntries.filter(e=>e.id==='qa-legacy-salary').length,1);
+  assert.equal(data.accountBalances.hsbc.balance,200);
+  await t.close();
+ }
+ {
+  const t=await setup(390);const {p,button,go,restore,snap}=t;
+  await restore({app:'budget-control',version:'2.0',data:{
    accountBalances:{cib:{name:'QA CIB',balance:3000}},
    cashEntries:[
     {id:'home-cap',date:'2026-12-01',type:'expense',category:'Home',account:'none',amount:15000,actualAmount:14500,actualDate:'2026-12-01'},

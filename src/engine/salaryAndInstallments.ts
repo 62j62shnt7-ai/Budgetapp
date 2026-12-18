@@ -362,15 +362,41 @@ export function migrateInstallmentOccurrenceKeys<T>(plans: Installment[], values
   return result;
 }
 
+const salaryOccurrencePattern = /^salary-(\d{4})-(\d{1,2})-(\d{1,2})-\d+$/;
+const isSalary = (entry: CashEntry) => entry.type === 'income' && (entry.source === 'salary' || entry.category.trim().toLowerCase() === 'salary');
+const salaryDateAccount = (entry: CashEntry) => `${entry.date}|${(entry.account || 'hsbc').toLowerCase()}`;
+
+export function salaryForecastOrigin(entry: CashEntry): string | undefined {
+  if (salaryOccurrencePattern.test(entry.id)) return entry.id;
+  const origin = entry.salaryForecastOriginId;
+  return typeof origin === 'string' && salaryOccurrencePattern.test(origin) ? origin : undefined;
+}
+
+/** Capture the original slot before a legacy row moves. Don't guess among same-day rows. */
+export function identifyLegacySalaryOrigin(entry: CashEntry, generated: CashEntry[], ledger: CashEntry[]): string | undefined {
+  if (!isSalary(entry) || salaryForecastOrigin(entry)) return undefined;
+  const key = salaryDateAccount(entry);
+  if (ledger.some(other => other.id !== entry.id && isSalary(other) &&
+    !salaryForecastOrigin(other) && salaryDateAccount(other) === key)) return undefined;
+  const occupied = new Set(ledger.map(salaryForecastOrigin));
+  const matches = generated.filter(row => salaryDateAccount(row) === key && !occupied.has(row.id));
+  if (matches.length === 1) return matches[0].id;
+  const amountMatches = matches.filter(row => Math.round(row.amount * 100) === Math.round(entry.amount * 100));
+  return amountMatches.length === 1 ? amountMatches[0].id : undefined;
+}
+
 /** Generated rows fill gaps only; stored and historical salary occurrences own their dates. */
 export function mergeSalaryForecast(generated: CashEntry[], saved: CashEntry[], archived: CashEntry[], today: string): CashEntry[] {
   const ledger = [...saved, ...archived];
-  const isSalary = (entry: CashEntry) => entry.type === 'income' && (entry.source === 'salary' || entry.category.trim().toLowerCase() === 'salary');
   // Bulk-generated legacy schedules were explicitly saved with arbitrary IDs.
   // A dated virtual ID, in contrast, represents an individual edited occurrence.
-  const legacySchedule = saved.filter(entry => isSalary(entry) && !/^salary-\d{4}-\d{1,2}-\d{1,2}-\d+$/.test(entry.id));
-  const scheduleEnd = legacySchedule.length ? legacySchedule.reduce((end, entry) => entry.date > end ? entry.date : end, '') : undefined;
-  const ids = new Set(ledger.map(entry => entry.id));
-  const salaryDates = new Set(ledger.filter(entry => entry.type === 'income' && (entry.source === 'salary' || entry.category.trim().toLowerCase() === 'salary')).map(entry => `${entry.date}|${(entry.account || 'hsbc').toLowerCase()}`));
-  return generated.filter(entry => entry.date >= today && (!scheduleEnd || entry.date <= scheduleEnd) && !ids.has(entry.id) && !salaryDates.has(`${entry.date}|${(entry.account || 'hsbc').toLowerCase()}`));
+  const legacySchedule = saved.filter(entry => isSalary(entry) && !salaryOccurrencePattern.test(entry.id));
+  const scheduleEnd = legacySchedule.length ? legacySchedule.reduce((end, entry) => {
+    const original = salaryForecastOrigin(entry)?.match(salaryOccurrencePattern);
+    const date = original ? DateUtils.formatDate(Number(original[1]), Number(original[2]), Number(original[3])) : entry.date;
+    return date > end ? date : end;
+  }, '') : undefined;
+  const occupied = new Set(ledger.flatMap(entry => [entry.id, salaryForecastOrigin(entry)]));
+  const legacyDates = new Set(ledger.filter(entry => isSalary(entry) && !salaryForecastOrigin(entry)).map(salaryDateAccount));
+  return generated.filter(entry => entry.date >= today && (!scheduleEnd || entry.date <= scheduleEnd) && !occupied.has(entry.id) && !legacyDates.has(salaryDateAccount(entry)));
 }

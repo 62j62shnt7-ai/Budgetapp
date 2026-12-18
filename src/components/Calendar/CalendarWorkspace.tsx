@@ -150,6 +150,7 @@ export function CalendarWorkspace(props:Props) {
    <header className="daily-page-heading">
     <div className="daily-page-title"><h1 id="workspace-heading" tabIndex={-1}>{heading}</h1>
      {tab==='dashboard'&&<time dateTime={money.today}>{shortDate(money.today)}</time>}
+     {tab==='dashboard'&&<button type="button" className="cal-button daily-open-plan-mobile" onClick={()=>go('cashflow')}>Open plan</button>}
     </div>
     <div className="cal-mini-actions daily-utilities" role="group" aria-label="History and sync">
       {tab==='dashboard'&&<button type="button" className="cal-button daily-income-button" aria-label="Add income" title="Add income" onClick={()=>props.onNew('income')}><ArrowDownLeft size={17} aria-hidden="true"/><span>Add income</span></button>}

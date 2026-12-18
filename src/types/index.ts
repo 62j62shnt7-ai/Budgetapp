@@ -92,6 +92,8 @@ export interface CashEntry {
   locked?: boolean;
   linkedInflowId?: string;
   archivedAt?: string;
+  /** Original generated salary occurrence represented by a legacy row with its own ledger ID. */
+  salaryForecastOriginId?: string;
   currency?: string;
   originalAmount?: number;
   fxRateAtEntry?: number;

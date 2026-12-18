@@ -112,6 +112,11 @@
 }
 .daily-outlook-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
 .daily-outlook-heading .daily-chart-kicker{margin:0}
+.daily-page-title .daily-open-plan-mobile{display:none}
+@media(max-width:820px){
+ .daily-outlook-heading .cal-button{display:none}
+ .daily-page-title .daily-open-plan-mobile{display:inline-flex;min-height:44px;margin-inline-start:auto}
+}
 @media(max-width:640px){
   :root[data-budget-skin=daily] dialog.native-dialog.entry-dialog[open]{animation:none!important;transition:none!important}
   :root[data-budget-skin=daily] dialog.entry-dialog .entry-form-modern .dialog-actions{

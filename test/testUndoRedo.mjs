@@ -16,6 +16,7 @@ if (typeof globalThis.localStorage === 'undefined') {
 import { useBudgetStore, STORAGE_KEYS } from '../src/store/useBudgetStore.ts';
 import { loadStorageSync } from '../src/utils/storageAdapter.ts';
 import { localMutationCounter } from '../src/store/slices/common.ts';
+import {buildSalaryEntries, mergeSalaryForecast} from '../src/engine/salaryAndInstallments.ts';
 import { buildCreditDueEntries } from '../src/engine/creditCards.ts';
 
 console.log('--- Starting Undo/Redo System Tests ---');
@@ -373,3 +374,32 @@ console.log('✓ Test 9 passed!');
 
 console.log('All Undo/Redo tests passed successfully!');
 
+
+// Legacy saved forecasts have opaque IDs. Keep the original template slot when moved.
+{
+  const pattern = [{monthOffset:0,day:20,amount:10000},{monthOffset:0,day:25,amount:2500}];
+  const generated = buildSalaryEntries(pattern,'2026-12',1,'2026-12');
+  const [salary, supplement] = generated.map((row,index)=>({...row,id:'legacy-payroll-'+index}));
+  const posted = {...supplement,id:'archived-payroll',date:'2026-11-28',actualDate:'2026-11-28',actualAmount:2500};
+  useBudgetStore.setState({entries:[salary,supplement],archivedEntries:[posted],deletedForecasts:[],
+    salaryPattern:pattern,salaryAnchorMonth:'2026-12',entryActuals:{[posted.id]:2500},entryActualDates:{[posted.id]:posted.actualDate}});
+  const visible = () => {
+    const s=useBudgetStore.getState();
+    return [...s.entries,...mergeSalaryForecast(generated,s.entries,s.archivedEntries,'2026-12-18')]
+      .map(row=>[row.date,row.amount]).sort((a,b)=>a[0].localeCompare(b[0])||a[1]-b[1]);
+  };
+  const before=visible();
+  useBudgetStore.getState().updateEntry(salary.id,{date:'2026-12-22'});
+  assert.deepEqual(visible(),[['2026-12-22',10000],['2026-12-25',2500]]);
+  assert.equal(loadStorageSync(STORAGE_KEYS.entries,[]).find(row=>row.id===salary.id).salaryForecastOriginId,generated[0].id);
+  useBudgetStore.getState().undo();
+  assert.deepEqual(visible(),before);
+  useBudgetStore.getState().redo();
+  assert.deepEqual(visible(),[['2026-12-22',10000],['2026-12-25',2500]]);
+  useBudgetStore.getState().updateEntry(salary.id,{date:'2026-12-25'});
+  assert.deepEqual(visible(),[['2026-12-25',2500],['2026-12-25',10000]],'A different salary on the destination date is not a duplicate');
+  assert.equal(useBudgetStore.getState().populateSalaryForecast('2026-12',1,'2026-12'),0);
+  assert.deepEqual(visible(),[['2026-12-25',2500],['2026-12-25',10000]]);
+  assert.deepEqual(useBudgetStore.getState().archivedEntries,[posted]);
+  assert.deepEqual(useBudgetStore.getState().entryActuals,{[posted.id]:2500});
+}

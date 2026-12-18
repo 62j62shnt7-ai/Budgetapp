@@ -19,7 +19,7 @@ import {
   isCreditCardExpense,
   getCreditSettlementMonth,
 } from '../../engine/creditCards';
-import { buildSalaryEntries } from '../../engine/salaryAndInstallments';
+import { buildSalaryEntries, identifyLegacySalaryOrigin, salaryForecastOrigin } from '../../engine/salaryAndInstallments';
 import { getCurrencyRateOr } from '../../engine/currency';
 import {
   linkEntriesToSeries,
@@ -117,6 +117,17 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
 
       const inEntries = get().entries.find((e) => e.id === id);
       const inArchived = get().archivedEntries.find((e) => e.id === id);
+
+      const currentSalary = inEntries ?? inArchived;
+      const keepsSeriesDates = inEntries && seriesMode === 'future' && (inEntries.seriesId || inEntries.isRecurring);
+      if (!keepsSeriesDates && currentSalary && updates.date && updates.date !== currentSalary.date &&
+          currentSalary.type === 'income' && (currentSalary.source === 'salary' || currentSalary.category.trim().toLowerCase() === 'salary') &&
+          !salaryForecastOrigin(currentSalary)) {
+        const { salaryPattern, salaryAnchorMonth, entries, archivedEntries } = get();
+        const generated = buildSalaryEntries(salaryPattern, currentSalary.date.slice(0, 7), 1, salaryAnchorMonth);
+        const origin = identifyLegacySalaryOrigin(currentSalary, generated, [...entries, ...archivedEntries]);
+        if (origin) updates = { ...updates, salaryForecastOriginId: origin };
+      }
 
       // If entry is not yet in persisted ledger (e.g. virtual salary or installment entry),
       // materialize it directly into entries with the user's updated properties so the change persists.
@@ -1443,10 +1454,14 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
       );
       const currentEntries = [...get().entries];
       let added = 0;
+      const occupied = new Set([...currentEntries, ...get().archivedEntries].map(salaryForecastOrigin));
+      const dismissed = new Set(get().deletedForecasts);
       templates.forEach((template) => {
+        if (occupied.has(template.id) || dismissed.has(template.id)) return;
         const existing = currentEntries.find(
           (entry) =>
             entry.source === 'salary' &&
+            !salaryForecastOrigin(entry) &&
             entry.date === template.date &&
             entry.account === template.account &&
             entry.type === template.type,
@@ -1457,10 +1472,12 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
             ...existing,
             amount: template.amount,
             category: template.category,
+            salaryForecastOriginId: template.id,
           };
         } else {
           currentEntries.push({
             ...template,
+            salaryForecastOriginId: template.id,
             id: `salary-${Date.now()}-${Math.random().toString(36).substring(2, 7)}-${added}`,
           });
           added += 1;
