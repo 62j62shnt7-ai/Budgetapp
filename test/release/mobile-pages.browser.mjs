@@ -76,7 +76,9 @@ try{
   await go('dashboard');
   const openPlan=button('Open plan');
   assert.equal(await openPlan.count(),1,'Only one Open plan button is visible at a time');
-  assert.ok(await openPlan.evaluate(el=>el.closest('.daily-page-heading')!==null && el.getBoundingClientRect().bottom<innerHeight));
+  assert.ok(await openPlan.evaluate(el=>el.closest('.daily-cash .daily-actions')!==null));
+  assert.equal(await button('Add expense',p.locator('.daily-cash')).count(),0);
+  assert.ok(await button('Quick expense').isVisible(),'Bottom expense shortcut stays visible');
   await openPlan.tap();
   await p.locator('#cashflow').waitFor();
   const dates=()=>p.locator('.cal-ledger li > time').evaluateAll(rows=>rows.map(row=>row.dateTime));

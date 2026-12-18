@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { CreditCard, Activity, History, Landmark, Plus, Database } from 'lucide-react';
+import { CreditCard, Activity, History, Landmark, Plus, Database, CalendarDays } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore } from '../../store/useBudgetStore';
 import { getCoveredCreditSettlementKeys, isCreditCardExpense } from '../../engine/creditCards';
@@ -11,9 +11,9 @@ import { Action, Empty, Sheet, amountTone, displayAccountName, money, shortDate,
 
 type TodayProps = {
  model:CalendarMoney; due:CreditDueFundingAlert[]; upcoming?:CashEntry;
- onEntry:(entry:CashEntry)=>void; onExpense:()=>void; onAccounts:()=>void; onCards:()=>void; onData:()=>void;
+ onEntry:(entry:CashEntry)=>void; onExpense:()=>void; onPlan:()=>void; onAccounts:()=>void; onCards:()=>void; onData:()=>void;
 };
-export function DailyToday({model,due,upcoming,onEntry,onExpense,onAccounts,onCards,onData}:TodayProps) {
+export function DailyToday({model,due,upcoming,onEntry,onExpense,onPlan,onAccounts,onCards,onData}:TodayProps) {
  return <div className="daily-today-grid">
   <section className="daily-cash" aria-label="Today’s money">
    <div className="daily-balance-card">
@@ -24,7 +24,8 @@ export function DailyToday({model,due,upcoming,onEntry,onExpense,onAccounts,onCa
     <div><span>In your accounts</span><strong id="actualCashToday" data-finance-tone={model.totalCash<0?'out':undefined}>{money(model.totalCash)}</strong></div>
     <div><span>Net worth · incl. assets</span><strong id="totalNetWorth" data-finance-tone={amountTone(model.totalCash+model.storageTotal)}>{money(model.totalCash+model.storageTotal)}</strong></div>
    </div>
-   <div className="cal-actions daily-actions"><Action primary icon={Plus} onClick={onExpense}>Add expense</Action><Action icon={Landmark} onClick={onAccounts}>See accounts</Action>
+   <div className="cal-actions daily-actions"><button type="button" className="cal-button cal-primary daily-add-expense-desktop" onClick={onExpense}><Plus size={16} aria-hidden="true"/>Add expense</button>
+    <button type="button" className="cal-button cal-primary daily-open-plan-mobile" onClick={onPlan}><CalendarDays size={16} aria-hidden="true"/>Open plan</button><Action icon={Landmark} onClick={onAccounts}>See accounts</Action>
     {!model.totalCash&&!model.rows.length&&!model.storageTotal&&<Action icon={Database} onClick={onData}>Restore my backup</Action>}
    </div>
   </section>

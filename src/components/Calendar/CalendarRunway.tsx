@@ -78,7 +78,7 @@ export function CalendarRunway({model,months,setMonths,onEntry,onAdd,onCards,onT
  }):[];
 
  return <>
- <DailyToday model={model} due={orderedFunding.filter(item=>item.settlementDate<=model.horizonEnd)} upcoming={nextExpense} onEntry={onEntry} onExpense={onAdd} onAccounts={onAccounts} onCards={onCards} onData={onImport}/>
+ <DailyToday model={model} due={orderedFunding.filter(item=>item.settlementDate<=model.horizonEnd)} upcoming={nextExpense} onEntry={onEntry} onExpense={onAdd} onPlan={onPlan} onAccounts={onAccounts} onCards={onCards} onData={onImport}/>
  {shortfall&&gap>0&&<Sheet className="cal-shortfall-action-center" kicker="FORECAST SHORTFALL" title={money(gap)+' short on '+shortDate(shortfall.lowestDate)}>
   <p className="cal-note">{shortfall.resolvedDate?'Projected recovery '+shortDate(shortfall.resolvedDate)+'.':'No recovery within this horizon.'} Reviewing an option makes no changes.</p>
   <div className="cal-stack" aria-label="Options for this cash shortfall" role="group">
