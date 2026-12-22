@@ -63,6 +63,39 @@ const pages={
 
 try{
  {
+  const t=await setup(390);const {p,go,restore}=t;
+  const entry=(id,date,extras={})=>({id,date,type:'expense',category:id,account:'cib',amount:100,...extras});
+  await restore({app:'budget-control',version:'2.0',data:{
+   accountBalances:{cib:{name:'QA CIB',balance:3000,maturityDay:5},hsbc:{name:'QA HSBC',balance:3000,maturityDay:30}},
+   cashEntries:[
+    entry('Day-eight expense','2026-12-10'),
+    entry('Day-seven expense','2026-12-09'),
+    entry('Today expense','2026-12-02'),
+    entry('Paid bill','2026-12-03',{actualAmount:100}),
+    entry('Closed bill','2026-12-04',{isClosed:true}),
+    entry('Salary income','2026-12-03',{type:'income'}),
+    entry('Old partial bill','2026-11-28',{actualAmount:60}),
+    entry('Individual card purchase','2026-12-01',{account:'cib-credit'})
+   ],
+   installments:[{id:'due-qa',name:'QA due installment',account:'hsbc',amount:200,frequency:1,totalMonths:2,remainingMonths:2,day:6,startMonth:'2026-12'}],
+   creditDues:{cib:{'2026-12':300},hsbc:{'2026-12':500}}
+  }});
+  await go('dashboard');
+  const comingDue=p.locator('.daily-inbox');
+  await comingDue.getByRole('heading',{name:'Coming due',exact:true}).waitFor();
+  const rows=comingDue.locator('.daily-due-row');
+  assert.deepEqual(await rows.locator('time').evaluateAll(nodes=>nodes.map(node=>node.dateTime)),
+   ['2026-11-28','2026-12-02','2026-12-05','2026-12-06','2026-12-09']);
+  assert.match(await rows.first().innerText(),/Old partial bill[\s\S]*4d overdue[\s\S]*40/);
+  assert.match(await rows.nth(2).innerText(),/CIB/i);
+  assert.match(await rows.nth(3).innerText(),/QA due installment/);
+  assert.equal(await comingDue.getByText(/Paid bill|Closed bill|Salary income|Day-eight expense|Individual card purchase|HSBC/).count(),0);
+  await t.button('View cards and funding',comingDue).click();
+  await p.locator('#cards').waitFor();
+  assert.ok(await p.getByText(/QA HSBC|HSBC/i).first().isVisible());
+  await t.close();
+ }
+ {
   const t=await setup(390);const {p,button,go,restore,snap}=t;
   await restore({app:'budget-control',version:'2.0',data:{
     accountBalances:{hsbc:{name:'QA HSBC',balance:200}},

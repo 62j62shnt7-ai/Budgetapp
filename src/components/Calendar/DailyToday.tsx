@@ -4,16 +4,19 @@ import { useShallow } from 'zustand/react/shallow';
 import { useBudgetStore } from '../../store/useBudgetStore';
 import { getCoveredCreditSettlementKeys, isCreditCardExpense } from '../../engine/creditCards';
 import { getEntryActualAmount, getEntryActualDate } from '../../engine/forecast';
-import type { CashEntry, CreditDueFundingAlert } from '../../types';
+import type { CashEntry } from '../../types';
+import { DateUtils } from '../../engine/dateUtils';
+import { getComingDuePayments } from './comingDuePayments';
 import { cardFundingPresentation } from './cardFundingPresentation';
 import type { CalendarMoney } from './CalendarRunway';
 import { Action, Empty, Sheet, amountTone, displayAccountName, money, shortDate, whole } from './CalendarPrimitives';
 
 type TodayProps = {
- model:CalendarMoney; due:CreditDueFundingAlert[]; upcoming?:CashEntry;
+ model:CalendarMoney;
  onEntry:(entry:CashEntry)=>void; onExpense:()=>void; onPlan:()=>void; onAccounts:()=>void; onCards:()=>void; onData:()=>void;
 };
-export function DailyToday({model,due,upcoming,onEntry,onExpense,onPlan,onAccounts,onCards,onData}:TodayProps) {
+export function DailyToday({model,onEntry,onExpense,onPlan,onAccounts,onCards,onData}:TodayProps) {
+ const payments=getComingDuePayments(model.paymentForecastEntries,model.funding,model.today);
  return <div className="daily-today-grid">
   <section className="daily-cash" aria-label="Today’s money">
    <div className="daily-balance-card">
@@ -30,14 +33,23 @@ export function DailyToday({model,due,upcoming,onEntry,onExpense,onPlan,onAccoun
    </div>
   </section>
   <Sheet className="daily-inbox" kicker="PAYMENTS" title="Coming due">
-   {due.slice(0,3).map(item=>{const funding=cardFundingPresentation(item);return <button type="button" className="daily-row daily-due-row" key={item.entryId} onClick={()=>{
-    const row=model.creditDueEntries.find(e=>e.id===item.entryId);if(row)onEntry(row);else onCards();
-   }}><span className="daily-glyph daily-card-glyph" aria-hidden="true"><CreditCard size={17}/></span>
-    <span className="daily-row-copy"><b>{item.cardName}</b><small>{shortDate(item.settlementDate)} · {funding.due} · {item.accountName}</small>
-    <small data-finance-tone={funding.tone}>{funding.label}{item.shortfall>0?' · '+money(item.shortfall)+' short':''}</small></span><strong data-finance-tone={funding.tone}>{money(item.remainingDue)}</strong></button>;})}
-   {upcoming&&<button type="button" className="daily-row daily-due-row" onClick={()=>onEntry(upcoming)}><span className="daily-glyph" aria-hidden="true"><Activity size={17}/></span>
-    <span className="daily-row-copy"><b>{upcoming.category}</b><small>Upcoming expense · {shortDate(upcoming.date)}</small></span><strong data-finance-tone={amountTone(upcoming.amount,'out')}>{money(upcoming.amount)}</strong></button>}
-   {!due.length&&!upcoming&&<Empty>No card payment or expense is due in this forecast.</Empty>}
+   {payments.map(payment=>{
+    if(payment.kind==='card'){
+     const item=payment.alert;
+     const funding=cardFundingPresentation(item);
+     return <button type="button" className="daily-row daily-due-row" key={'card:'+item.entryId} onClick={()=>{
+      const row=model.creditDueEntries.find(e=>e.id===item.entryId);if(row)onEntry(row);else onCards();
+     }}><span className="daily-glyph daily-card-glyph" aria-hidden="true"><CreditCard size={17}/></span>
+      <span className="daily-row-copy"><b>{item.cardName}</b><small><time dateTime={payment.date}>{shortDate(payment.date)}</time> · {funding.due} · {item.accountName}</small>
+      <small data-finance-tone={funding.tone}>{funding.label}{item.shortfall>0?' · '+money(item.shortfall)+' short':''}</small></span><strong data-finance-tone={funding.tone}>{money(item.remainingDue)}</strong></button>;
+    }
+    const {entry,date}=payment;
+    const days=DateUtils.daysBetween(model.today,date);
+    const timing=days<0?`${-days}d overdue`:days===0?'Due today':`Due in ${days}d`;
+    return <button type="button" className="daily-row daily-due-row" key={'expense:'+entry.id} onClick={()=>onEntry(entry)}><span className="daily-glyph" aria-hidden="true"><Activity size={17}/></span>
+     <span className="daily-row-copy"><b>{entry.category}</b><small><time dateTime={date}>{shortDate(date)}</time> · {timing}</small></span><strong data-finance-tone={amountTone(entry.amount,'out')}>{money(entry.amount)}</strong></button>;
+   })}
+   {!payments.length&&<Empty>No unpaid expenses are overdue or due in the next 7 days.</Empty>}
    <div className="cal-actions daily-actions"><Action onClick={onCards}>View cards and funding</Action></div>
   </Sheet>
  </div>;

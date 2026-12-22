@@ -14,6 +14,7 @@ export interface ForecastInputsResult {
   installmentEntries: CashEntry[];
   creditDueEntries: CashEntry[];
   allCandidateEntries: CashEntry[];
+  paymentForecastEntries: CashEntry[];
   forecast: MonthlyForecast[];
   deficitPeriods: DailyDeficitPeriod[];
   hasDeficit: boolean;
@@ -85,6 +86,16 @@ export function useForecastCandidates(forecastRangeMonths: number = 12): Forecas
       forecastActuals
     );
 
+    // Today’s payment window is independent of the longer runway selector.
+    // Keep the original due date on unsplit expenses that the forecast rolls forward.
+    const plannedDates = new Map(entries.map(entry => [entry.id, entry.date]));
+    const paymentForecastEntries = candidateEntries.filter(entry => entry.type === 'expense').map(entry => {
+      const date = plannedDates.get(entry.id);
+      return date && date !== entry.date && !entry.parentEntryId && !entry.keepOngoing
+        ? { ...entry, date }
+        : entry;
+    });
+
     // Clamp candidate entries to the active forecast horizon so salary and installment horizons match
     const allCandidateEntries = candidateEntries.filter(
       (entry) => !entry.date || entry.date <= cutoffDateStr
@@ -100,6 +111,7 @@ export function useForecastCandidates(forecastRangeMonths: number = 12): Forecas
       installmentEntries,
       creditDueEntries,
       allCandidateEntries,
+      paymentForecastEntries,
       forecast,
       deficitPeriods,
       hasDeficit,
