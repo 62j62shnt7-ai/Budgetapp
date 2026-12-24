@@ -21,6 +21,7 @@ import {
 import type { BudgetStoreState } from './types';
 
 export const STORAGE_KEYS = {
+  payPredictor: 'budget-control-pay-predictor',
   salary: 'budget-control-salary-pattern',
   entries: 'budget-control-cash-entries',
   installments: 'budget-control-installments',
@@ -249,11 +250,11 @@ export function withoutCashAccount(accounts: Record<string, AccountBalance>): Re
 
 export const defaultSalaryPattern: SalaryPayment[] = [
   { monthOffset: 0, day: 15, amount: 0 },
-  { monthOffset: 0, day: 30, amount: 0 },
+  { monthOffset: 0, day: 25, amount: 0 },
   { monthOffset: 1, day: 15, amount: 0 },
-  { monthOffset: 1, day: 30, amount: 0 },
+  { monthOffset: 1, day: 25, amount: 0 },
   { monthOffset: 2, day: 15, amount: 0 },
-  { monthOffset: 2, day: 30, amount: 0 },
+  { monthOffset: 2, day: 25, amount: 0 },
 ];
 
 export function revertStorageOrAccountBalance(
@@ -366,6 +367,7 @@ export function captureFinancialSnapshot(state: BudgetStoreState): BudgetFinanci
     archivedEntries: state.archivedEntries,
     deletedForecasts: state.deletedForecasts,
     accounts: state.accounts,
+    payPredictor: state.payPredictor,
     salaryPattern: state.salaryPattern,
     installments: state.installments,
     rates: state.rates,
@@ -387,6 +389,7 @@ export function persistFinancialSnapshot(snapshot: BudgetFinancialSnapshot): voi
     [STORAGE_KEYS.archivedEntries, snapshot.archivedEntries],
     [STORAGE_KEYS.deletedForecasts, snapshot.deletedForecasts],
     [STORAGE_KEYS.accounts, snapshot.accounts],
+    [STORAGE_KEYS.payPredictor, snapshot.payPredictor ?? ''],
     [STORAGE_KEYS.salary, snapshot.salaryPattern],
     [STORAGE_KEYS.installments, snapshot.installments],
     [STORAGE_KEYS.rates, snapshot.rates],

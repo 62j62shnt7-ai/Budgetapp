@@ -23,6 +23,7 @@ The map groups the active workspace and shared components by feature.
 src/
 ├── components/               # Feature-based UI components
 │   ├── Calendar/            # Daily workspace, dashboard, ledgers, money views and planning
+│   │   └── SalaryPredictor.tsx + SalaryPredictor.css # Salary estimates in Plan
 │   ├── Common/              # NativeDialog, Modal, ErrorBoundary, UndoToast, DriveReconnectBanner, editor lease
 │   ├── Forecast/            # Interactive ForecastChart
 │   ├── Layout/              # Account setup and workspace preferences
@@ -37,6 +38,8 @@ src/
 │   ├── homeAllocations.ts   # Net Home actuals by payment month using confirmed allocations
 │   ├── jobs.ts               # Job invoicing math, job currency formatting
 │   ├── migration.ts          # Legacy backup → v2 payload migration (import path)
+│   ├── payrollSchedule.ts   # Reconcile pending payroll entries and preserve posted history during schedule edits.
+│   ├── payPredictor.ts       # Payroll estimates and deduction schedules. Saved settings and payroll plans use the payPredictor key in financial snapshots and Drive sync.
 │   ├── salaryAndInstallments.ts # Salary matrix + installment schedule generation & progress
 │   └── tags.ts               # Tag inference
 ├── hooks/

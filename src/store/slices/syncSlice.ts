@@ -1,3 +1,4 @@
+import { normalizePaySetup } from '../../engine/payPredictor';
 import type {
   AccountBalance,
   CashEntry,
@@ -63,6 +64,15 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
   const initialHasUnsynced = Boolean(loadStorage<boolean>(STORAGE_KEYS.hasUnsyncedChanges, false));
 
   return {
+    payPredictor: loadStorage(STORAGE_KEYS.payPredictor, ''),
+    savePayPredictor: value => {
+      const payPredictor = normalizePaySetup(value);
+      if (get().payPredictor === payPredictor) return;
+      get().runTransaction('Change salary predictor', () => {
+        saveStorage(STORAGE_KEYS.payPredictor, payPredictor);
+        set({payPredictor});
+      });
+    },
     driveUser: initialUser,
     driveAutoSync: getStoredDriveAutoSync(),
     driveSyncStatus: 'idle',
@@ -130,6 +140,7 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
   exportJSON: () => {
     const state = get();
     const dataObj = {
+      ...(state.payPredictor ? {payPredictor: state.payPredictor} : {}),
       salaryPattern: state.salaryPattern,
       cashEntries: state.entries,
       installments: state.installments,
@@ -175,6 +186,7 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
       const isRemoteSync = Boolean(options?.isRemoteSync);
       validateBudgetRestore(parsed);
       const migrated = migrateBackupPayload(parsed);
+      const payPredictor = normalizePaySetup((parsed.data ?? parsed).payPredictor);
       const currentSnapshot = captureFinancialSnapshot(get());
 
       if (!isRemoteSync) {
@@ -186,7 +198,7 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
         entries: migrated.entries,
         archivedEntries: migrated.archivedEntries,
         accounts: migrated.accounts,
-        salaryPattern: migrated.salaryPattern,
+        payPredictor, salaryPattern: migrated.salaryPattern,
         creditDues: migrated.creditDues,
         creditDueMonths: migrated.creditDueMonths,
         creditSettlementOverrides: migrated.creditSettlementOverrides,
@@ -211,7 +223,7 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
           entries: migrated.entries,
           archivedEntries: migrated.archivedEntries,
           accounts: migrated.accounts,
-          salaryPattern: migrated.salaryPattern,
+          payPredictor, salaryPattern: migrated.salaryPattern,
           installments: migrated.installments,
           rates: migrated.rates,
           creditDues: migrated.creditDues,
@@ -250,7 +262,8 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
     return get().runTransaction('Reset Data', () => {
       const state = get();
       const backupPayload = {
-        salaryPattern: state.salaryPattern,
+        ...(state.payPredictor ? {payPredictor: state.payPredictor} : {}),
+      salaryPattern: state.salaryPattern,
         salaryAnchorMonth: state.salaryAnchorMonth,
         cashEntries: state.entries,
         installments: state.installments,
@@ -279,7 +292,7 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
         entries: emptyEntries,
         archivedEntries: emptyEntries,
         accounts: resetAccounts,
-        salaryPattern: resetSalary,
+        payPredictor: '', salaryPattern: resetSalary,
         rates: resetRates,
         creditDues: {},
         creditDueMonths: {},
@@ -314,6 +327,7 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
     try {
       return get().runTransaction('Restore Reset Backup', () => {
         const restored: BudgetFinancialSnapshot = {
+          payPredictor: normalizePaySetup(backup.payPredictor),
           salaryPattern: (backup.salaryPattern as SalaryPayment[]) || defaultSalaryPattern,
           salaryAnchorMonth: (backup.salaryAnchorMonth as string) || DateUtils.currentYearMonth(),
           entries: upgradeLoadedEntries((backup.cashEntries as CashEntry[]) || []),
@@ -362,6 +376,7 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
     try {
       return get().runTransaction('Undo Data Import', () => {
         const restored: BudgetFinancialSnapshot = {
+          payPredictor: normalizePaySetup(backup.payPredictor),
           salaryPattern: (backup.salaryPattern as SalaryPayment[]) || defaultSalaryPattern,
           salaryAnchorMonth: (backup.salaryAnchorMonth as string) || DateUtils.currentYearMonth(),
           entries: upgradeLoadedEntries((backup.entries as CashEntry[]) || []),
@@ -455,6 +470,9 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
           }
           if (storedData[STORAGE_KEYS.accounts]) {
             updates.accounts = withoutCashAccount(storedData[STORAGE_KEYS.accounts] as Record<string, AccountBalance>);
+          }
+          if (storedData[STORAGE_KEYS.payPredictor] !== undefined) {
+            updates.payPredictor = normalizePaySetup(storedData[STORAGE_KEYS.payPredictor]);
           }
           if (storedData[STORAGE_KEYS.salary]) {
             updates.salaryPattern = storedData[STORAGE_KEYS.salary] as SalaryPayment[];

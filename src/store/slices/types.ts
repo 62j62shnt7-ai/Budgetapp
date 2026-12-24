@@ -116,7 +116,7 @@ export interface EntriesSlice {
     options?: { updateCashflow?: boolean; syncJob?: boolean; revertStorage?: boolean; storageAssetId?: string; operatingAccountKey?: string }
   ) => void;
 
-  updateSalaryPattern: (pattern: SalaryPayment[]) => void;
+  updateSalaryPattern: (pattern: SalaryPayment[], setup?: string) => void;
   setSalaryAnchorMonth: (month: string) => void;
   populateSalaryForecast: (startMonth: string, quarters: number, anchorMonth?: string) => number;
   clearSalaryForecast: (startMonth?: string, quarters?: number) => number;
@@ -196,6 +196,8 @@ export interface InstaPayFeesSlice {
 }
 
 export interface SyncSlice {
+  payPredictor: string;
+  savePayPredictor: (value: string) => void;
   // Google Drive Cloud Sync & Admin
   driveUser: GoogleDriveUser | null;
   driveAutoSync: boolean;

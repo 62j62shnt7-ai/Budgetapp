@@ -389,6 +389,7 @@ export interface NavigationIntent {
 }
 
 export interface BudgetFinancialSnapshot {
+  payPredictor?: string;
   entries: CashEntry[];
   archivedEntries: CashEntry[];
   deletedForecasts: string[];

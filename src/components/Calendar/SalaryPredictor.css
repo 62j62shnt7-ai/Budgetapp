@@ -1,0 +1,12 @@
+.pay-est { color:var(--cal-ink); overflow-wrap:anywhere; font-variant-numeric:tabular-nums }
+.pay-est fieldset { border:0; padding:0; margin:0; min-inline-size:0 }
+.pay-est label { display:grid; gap:5px; margin:9px 0; font-size:14px; min-width:0 }
+.pay-est :is(input,select,textarea) { display:block; box-sizing:border-box; min-width:0; width:100%; font-size:16px; min-height:44px; padding:9px; color:var(--cal-ink); background:var(--cal-input); border:1px solid var(--cal-line); border-radius:10px }
+.pay-est summary { cursor:pointer; font-weight:600; padding:14px 0 }
+.pay-est details,.pay-est .pay-plan { border-top:1px solid var(--cal-line); padding:4px 0 }
+.pay-est p { font-size:14px; margin:8px 0; line-height:1.45 }
+.pay-est .cal-button { min-height:44px; margin:4px 6px 6px 0; white-space:normal }
+.pay-est .pay-fields { display:grid; gap:0 12px; grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr)) }
+.pay-est .pay-result { background:linear-gradient(125deg,var(--daily-brand-start,#19478e),#10233e); color:white; padding:16px; border-radius:15px; margin:9px 0 }
+.pay-est .pay-result strong { display:block; font-size:clamp(24px,7vw,32px); margin:6px 0 12px }
+.pay-est .pay-result div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; padding:7px 0; border-top:1px solid #ffffff44 }

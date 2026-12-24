@@ -45,6 +45,7 @@ const syncedDataKeys: Array<keyof BudgetStoreState> = [
   'deletedForecasts',
   'accounts',
   'salaryPattern',
+  'payPredictor',
   'installments',
   'rates',
   'storageAssets',

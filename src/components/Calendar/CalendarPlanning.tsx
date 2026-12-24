@@ -1,3 +1,4 @@
+import { SalaryPredictor } from './SalaryPredictor';
 import { useState } from 'react';
 import { Archive, Briefcase, ChevronDown, Plus } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -18,6 +19,7 @@ import type { CalendarMoney } from './CalendarRunway';
 
 export function CalendarPlan({onInstallment}: {onInstallment:(v?:Installment)=>void}) {
  const {installments,pattern,anchor,actuals,deleted}=useBudgetStore(useShallow(s=>({installments:s.installments,pattern:s.salaryPattern,anchor:s.salaryAnchorMonth,actuals:s.entryActuals,deleted:s.deletedForecasts})));
+ const [predicting,setPredicting]=useState(false);
  const [editing,setEditing]=useState<SalaryPayment[]|null>(null),[start,setStart]=useState(DateUtils.currentYearMonth()),[quarters,setQuarters]=useState(4),[status,setStatus]=useState(''),[remove,setRemove]=useState<Installment|null>(null);
  const update=(i:number,value:Partial<SalaryPayment>)=>setEditing(rows=>rows?.map((r,n)=>n===i?{...r,...value}:r)??null);
  const active=installments.map(i=>({i,p:calculateInstallmentProgress(i,actuals,deleted)}));
@@ -36,7 +38,8 @@ export function CalendarPlan({onInstallment}: {onInstallment:(v?:Installment)=>v
     <div><p className="cal-kicker">RECURRING INCOME</p><h2>Salary schedule</h2></div>
     <ChevronDown size={18} aria-hidden="true"/>
    </summary>
-   <div className="cal-actions"><Action onClick={()=>setEditing(editing?null:pattern.map(r=>({...r})))}>{editing?'Cancel edits':'Edit salary schedule'}</Action></div>
+   {predicting && <SalaryPredictor onClose={()=>setPredicting(false)}/>}
+   <div className="cal-actions"><Action disabled={!!editing} onClick={()=>setPredicting(true)}>Predict salary</Action><Action onClick={()=>setEditing(editing?null:pattern.map(r=>({...r})))}>{editing?'Cancel edits':'Edit salary schedule'}</Action></div>
   {editing?<form data-refresh-draft="" className="cal-form" onSubmit={e=>{e.preventDefault();if(editing.every(r=>Number.isInteger(r.day)&&r.day>=1&&r.day<=31&&Number.isFinite(r.amount)&&r.amount>=0)){useBudgetStore.getState().updateSalaryPattern(editing);setEditing(null);setStatus('Salary schedule saved.');}}}>
    {editing.map((r,i)=><div className="cal-salary-line" key={i}><label>Quarter month<select value={r.monthOffset} onChange={e=>update(i,{monthOffset:Number(e.target.value)})}>{[0,1,2].map(n=><option key={n} value={n}>{n+1}</option>)}</select></label>
    <label>Pay day<input type="number" min="1" max="31" required value={r.day} onChange={e=>update(i,{day:Number(e.target.value)})}/></label>

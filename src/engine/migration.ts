@@ -48,11 +48,11 @@ const defaultAccounts: Record<string, AccountBalance> = {
 
 const defaultSalaryPattern: SalaryPayment[] = [
   { monthOffset: 0, day: 15, amount: 0 },
-  { monthOffset: 0, day: 30, amount: 0 },
+  { monthOffset: 0, day: 25, amount: 0 },
   { monthOffset: 1, day: 15, amount: 0 },
-  { monthOffset: 1, day: 30, amount: 0 },
+  { monthOffset: 1, day: 25, amount: 0 },
   { monthOffset: 2, day: 15, amount: 0 },
-  { monthOffset: 2, day: 30, amount: 0 },
+  { monthOffset: 2, day: 25, amount: 0 },
 ];
 
 // Reuse the single source of truth for fallback rates so migrated/legacy

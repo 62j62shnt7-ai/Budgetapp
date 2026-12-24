@@ -218,7 +218,7 @@ type SyncOptions = { forcePush?: boolean; forcePull?: boolean; reconcileOnConnec
 function hasLocalBudget(state: BudgetStoreState): boolean {
   return state.hasUnsyncedChanges || state.entries.length>0 || state.archivedEntries.length>0 ||
     state.storageAssets.length>0 || state.partTimeJobs.length>0 || state.installments.length>0 ||
-    state.salaryPattern.some(payment=>payment.amount!==0) || Object.values(state.creditDues).some(months=>Object.keys(months).length>0) ||
+    !!state.payPredictor || state.salaryPattern.some(payment=>payment.amount!==0) || Object.values(state.creditDues).some(months=>Object.keys(months).length>0) ||
     Object.keys(state.creditSettlementOverrides).length>0 ||
     Object.keys(state.accounts).length!==Object.keys(defaultAccounts).length ||
     Object.entries(state.accounts).some(([key,account])=>account.balance!==0 || (account.transfers?.length??0)>0 ||

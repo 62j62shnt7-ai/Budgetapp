@@ -1,3 +1,5 @@
+import { updatePayroll } from '../../engine/payrollSchedule';
+import { normalizePaySetup } from '../../engine/payPredictor';
 import type {
   CashEntry,
   EntryDraw,
@@ -1428,10 +1430,18 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
     });
   },
 
-  updateSalaryPattern: (salaryPattern) => {
-    return get().runTransaction('Update Salary Pattern', () => {
-      saveStorage(STORAGE_KEYS.salary, salaryPattern);
-      set({ salaryPattern });
+  updateSalaryPattern: (salaryPattern, setup) => {
+    const current=get();
+    const next=updatePayroll(current,salaryPattern,DateUtils.todayString());
+    const payPredictor=setup===undefined ? current.payPredictor : normalizePaySetup(setup);
+    if (JSON.stringify(next.salaryPattern)===JSON.stringify(current.salaryPattern) &&
+        payPredictor===current.payPredictor) return;
+    return current.runTransaction('Update salary schedule', () => {
+      saveStorage(STORAGE_KEYS.salary,next.salaryPattern);
+      saveStorage(STORAGE_KEYS.entries,next.entries);
+      saveStorage(STORAGE_KEYS.deletedForecasts,next.deletedForecasts);
+      saveStorage(STORAGE_KEYS.payPredictor,payPredictor);
+      set({...next,payPredictor});
       scheduleAutoDriveSync(get);
     });
   },
