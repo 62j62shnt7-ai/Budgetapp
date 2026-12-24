@@ -16,7 +16,7 @@ const labels = {
   nature:'Work nature', pension:'Pension per payday', fundRate:'Each of two mid-month funds %',
   social:'Social insurance', funds:'Month-end funds combined', family:'Family medical', union:'Union',
   disability:'Disability fund', tax:'Tax', martyrs:'Martyrs’ fund', loyalty:'Loyalty contribution',
-  rest:'Rest pay', award:'Extra on 15th', extra:'Extra on 25th', deduction:'Extra cut on 25th'
+  restUnits:'Rest units', midBasic:'15th basic (0 = same)', firstDeduction:'Extra cut on 15th', rest:'Other rest pay', award:'Extra on 15th', extra:'Extra on 25th', deduction:'Extra cut on 25th'
 };
 const configKeys = Object.keys(emptyPay) as (keyof typeof emptyPay)[];
 function numberField(label:string, value:number, change:(v:number)=>void, whole=false) {
@@ -80,6 +80,19 @@ export function SalaryPredictor({onClose}:{onClose:()=>void}) {
     plans[index<0?plans.length:index]=draft;
     change({...profile,plans});setDraft(null);note('Installments updated. Remember to save changes in your budget.');
   }
+  function toggleLinked(enabled:boolean) {
+    const next = {...profile};
+    if (enabled) {
+      next.referenceBasic = profile.basic;
+      next.exemptPay = 0;
+      next.scalePension = true;
+    } else {
+      delete next.referenceBasic;
+      delete next.exemptPay;
+      delete next.scalePension;
+    }
+    change(next);
+  }
   return <Modal isOpen onClose={onClose} title="Predict salary" subtitle="EGP · Review recurring payments before applying." maxWidth="570px">
     <div className="pay-est" data-refresh-draft="">
       <fieldset disabled={busy} onChange={()=>note('')}>
@@ -93,6 +106,23 @@ export function SalaryPredictor({onClose}:{onClose:()=>void}) {
         </details>
         <label>Pay month<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label>
         <div className="pay-fields">{field('basic')}{field('days')}</div>
+        <label>Calculation mode<select value={profile.referenceBasic===undefined?'fixed':'linked'}
+          onChange={e=>toggleLinked(e.target.value==='linked')}>
+          <option value="fixed">Fixed amounts</option>
+          <option value="linked" disabled={!(profile.basic>=.01)}>Link to basic salary</option>
+        </select></label>
+        {profile.referenceBasic!==undefined && <details>
+          <summary>Linked rates and exclusions</summary>
+          <p>Set the reference to the basic salary used for your original 40-minute pay, month-end funds and pension. Keep it unchanged when testing a raise.</p>
+          <div className="pay-fields">
+            {numberField('Reference basic',profile.referenceBasic,v=>change({...profile,referenceBasic:v}))}
+            {numberField('Other exempt earnings',profile.exemptPay ?? 0,v=>change({...profile,exemptPay:v}))}
+          </div>
+          <label>Pension estimate<select value={profile.scalePension?'scale':'manual'} onChange={e=>change({...profile,scalePension:e.target.value==='scale'})}>
+            <option value="scale">Scale with basic (approximate)</option><option value="manual">Use pension entered below</option>
+          </select></label>
+          <p>Each month-end fund uses the mid-month rate on 2.65 times the change in basic, added to its original amount. The martyrs’ fund uses 0.05% of earnings excluding travel, quarterly production, extra payments and other exempt earnings.</p>
+        </details>}
         <div className="pay-result" aria-live="polite">
           <span>Estimated take-home · EGP</span>
           {result ? <><strong>{amount(result.total)}</strong>
@@ -112,9 +142,12 @@ export function SalaryPredictor({onClose}:{onClose:()=>void}) {
         </div>}
         {result && <details><summary>Calculation details</summary>
           <p>Field pay · {amount(result.fieldPay)}<br/>Quarterly bonus · {amount(result.quarterly)}<br/>
+          40-minute pay · {amount(result.minutesPay)}<br/>Pension per payday · {amount(result.pension)}<br/>
+          Month-end funds · {amount(result.funds)}<br/>Martyrs’ fund · {amount(result.martyrs)}<br/>
           Deductions on 15th · {amount(result.firstCut)}<br/>Deductions on 25th · {amount(result.lastCut)}</p>
         </details>}
         <details><summary>Trips and one-off changes</summary>
+          <p>Each rest unit pays twice the basic divided by the number of days in the prior month. Use other rest pay for separate adjustments.</p>
           <label>Trips<input type="number" min="0" step="1" inputMode="numeric" placeholder="Auto · 2 with attendance, else 0"
             value={trips} onChange={e=>setTrips(e.target.value)}/></label>
           <div className="pay-fields">{(Object.keys(adjustments) as (keyof typeof adjustments)[]).map(k=>
@@ -144,7 +177,7 @@ export function SalaryPredictor({onClose}:{onClose:()=>void}) {
           <p>Extra excellence in Jan, Apr, Jul and Oct. Extra production in Mar, Jun, Sep and Dec. Rates use basic salary.</p>
           <div className="pay-fields">{configKeys.slice(2,configKeys.indexOf('pension')).map(field)}</div>
         </details>
-        <details><summary>Estimated deductions</summary><div className="pay-fields">{configKeys.slice(configKeys.indexOf('pension')).map(field)}</div></details>
+        <details><summary>Estimated deductions</summary><div className="pay-fields">{configKeys.slice(configKeys.indexOf('pension')).filter(k=>!profile.referenceBasic || k!=='martyrs').map(field)}</div></details>
         <p>Save rates, basic, days and installments with your budget, including Drive sync and backups. Trips and one-off adjustments stay temporary.</p>
         <Action primary disabled={!result || !!draft} onClick={()=>void remember()}>Save calculator settings</Action>
         <details><summary>Clear saved setup</summary><Action onClick={()=>void remember(true)}>Remove setup from budget</Action></details>

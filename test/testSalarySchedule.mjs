@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { useBudgetStore } from '../src/store/useBudgetStore.ts';
-import { emptyPay, readProfile } from '../src/engine/payPredictor.ts';
+import { emptyPay, readProfile, adjustments, predictSalary, previewStructure } from '../src/engine/payPredictor.ts';
 import { standardPaydays, updatePayroll } from '../src/engine/payrollSchedule.ts';
 import { buildSalaryEntries, mergeSalaryForecast } from '../src/engine/salaryAndInstallments.ts';
 
@@ -48,3 +48,19 @@ assert.equal(state().importJSON(exported,{isRemoteSync:true}),true);
 assert.deepEqual(JSON.parse(state().payPredictor),JSON.parse(setup));
 assert.deepEqual(state().salaryPattern,after);
 assert.equal(state().entries[3].date,'2096-02-25');
+
+const linked = {...emptyPay,basic:1200,days:10,minutes:2,funds:54,fundRate:1,pension:50,
+  referenceBasic:1000,scalePension:true,exemptPay:100,travel:30,plans:[]};
+const pay = predictSalary(readProfile(JSON.stringify(linked)),'2096-02',2,adjustments);
+assert.equal(pay.minutesPay,24);
+assert.equal(pay.pension,60);
+assert.equal(pay.funds,64.6);
+assert.equal(pay.martyrs,1.16);
+const revised = predictSalary({...linked,scalePension:false},'2096-02',2,
+  {...adjustments,midBasic:1000,firstDeduction:5,restUnits:1,award:100});
+assert.equal(revised.first,1025);
+assert.equal(revised.fieldPay,161.42);
+assert.equal(revised.pension,50);
+assert.equal(previewStructure(linked,'2096-02',2,'2096-01',[],true).next[3].amount,pay.last);
+assert.throws(()=>readProfile(JSON.stringify({...linked,referenceBasic:0})));
+assert.deepEqual(JSON.parse(setup),readProfile(setup));
