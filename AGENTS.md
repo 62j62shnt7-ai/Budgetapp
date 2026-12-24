@@ -165,6 +165,8 @@ To prevent API rate-limit errors and token exhaustion:
 * **Incremental Context:** Prefer reading only files directly implicated by the task. Re-use existing directory structure maps from this file instead of re-listing repository folders.
 
 
+* Cleared forecast dismissals remain in `deletedForecasts` for every forecast calculation. `clearedForecasts` tracks the inspector-only hidden subset and is persisted, synced, exported, and undoable. Only Restore removes suppression.
+
 * Salary forecast merging: legacy saved salary schedules (arbitrary IDs) define their own end date. Dated virtual salary IDs represent individual overrides and must not truncate the generated schedule. Archived occurrences prevent regeneration without changing payments or balances.
 
 * Cross-tab hydration persists legacy actual-key migration only when values change. Persistence status listeners fire asynchronously on status transitions, and localStorage fallback deletion removes the durable key.

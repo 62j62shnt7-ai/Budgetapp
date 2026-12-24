@@ -813,8 +813,18 @@ assert.strictEqual(uValidCreditDues.length, 0, 'No duplicate credit dues generat
 // Test restore and clear deleted forecasts
 useBudgetStore.getState().restoreDeletedForecast('credit-settlement-cib-2026-07');
 assert.strictEqual(useBudgetStore.getState().deletedForecasts.includes('credit-settlement-cib-2026-07'), false, 'Forecast restored from deleted list');
+const clearedId = 'credit-settlement-hsbc-2026-07';
 useBudgetStore.getState().clearAllDeletedForecasts();
-assert.strictEqual(useBudgetStore.getState().deletedForecasts.length, 0, 'All deleted forecasts cleared');
+assert.deepEqual(useBudgetStore.getState().deletedForecasts, [clearedId], 'Clear preserves forecast suppression');
+assert.deepEqual(useBudgetStore.getState().clearedForecasts, [clearedId], 'Clear hides the dismissed record');
+assert.ok(useBudgetStore.getState().undo());
+assert.deepEqual(useBudgetStore.getState().deletedForecasts, [clearedId], 'Undo Clear preserves suppression');
+assert.deepEqual(useBudgetStore.getState().clearedForecasts, []);
+assert.ok(useBudgetStore.getState().redo());
+assert.deepEqual(useBudgetStore.getState().clearedForecasts, [clearedId]);
+useBudgetStore.getState().restoreDeletedForecast(clearedId);
+assert.deepEqual(useBudgetStore.getState().deletedForecasts, [], 'Restore removes suppression');
+assert.deepEqual(useBudgetStore.getState().clearedForecasts, [], 'Restore removes hidden marker');
 console.log('✓ History deduplication, restore forecast & clear deleted forecasts verified');
 
 // Test Storage Reversion on Tranche & Payment Deletion

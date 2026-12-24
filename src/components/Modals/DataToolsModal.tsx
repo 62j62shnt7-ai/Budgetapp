@@ -52,6 +52,7 @@ export const DataToolsModal: React.FC<DataToolsModalProps> = ({
     entries,
     archivedEntries,
     deletedForecasts,
+    clearedForecasts,
     restoreDeletedForecast,
     clearAllDeletedForecasts,
     linkRecurringSeries,
@@ -73,6 +74,7 @@ export const DataToolsModal: React.FC<DataToolsModalProps> = ({
       entries: state.entries,
       archivedEntries: state.archivedEntries,
       deletedForecasts: state.deletedForecasts,
+      clearedForecasts: state.clearedForecasts,
       restoreDeletedForecast: state.restoreDeletedForecast,
       clearAllDeletedForecasts: state.clearAllDeletedForecasts,
       linkRecurringSeries: state.linkRecurringSeries,
@@ -93,6 +95,7 @@ export const DataToolsModal: React.FC<DataToolsModalProps> = ({
   const [feedbackMsg, setFeedbackMsg] = useState<string>('');
   const [showDeletedModal, setShowDeletedModal] = useState<boolean>(false);
   const [deletedFilterTerm, setDeletedFilterTerm] = useState<string>('');
+  const [showClearedForecasts, setShowClearedForecasts] = useState(false);
   const [showRecurringModal, setShowRecurringModal] = useState<boolean>(false);
   const [recurringFilterTerm, setRecurringFilterTerm] = useState<string>('');
 
@@ -168,7 +171,11 @@ export const DataToolsModal: React.FC<DataToolsModalProps> = ({
     };
   };
 
-  const filteredDeletedForecasts = (deletedForecasts || []).filter((id) => {
+  const clearedSet = new Set(clearedForecasts);
+  const dismissedForecasts = deletedForecasts.filter(id => !clearedSet.has(id));
+  const clearedCount = deletedForecasts.length - dismissedForecasts.length;
+  const visibleForecasts = showClearedForecasts ? deletedForecasts : dismissedForecasts;
+  const filteredDeletedForecasts = visibleForecasts.filter((id) => {
     if (!deletedFilterTerm.trim()) return true;
     const term = deletedFilterTerm.toLowerCase();
     const formatted = formatDeletedForecast(id);
@@ -434,7 +441,7 @@ export const DataToolsModal: React.FC<DataToolsModalProps> = ({
                 <span>Dismissed Forecasts &amp; Deleted Projections</span>
               </h4>
               <span style={{ fontSize: '12px', color: 'var(--muted)', background: 'rgba(0,0,0,0.15)', padding: '2px 8px', borderRadius: '12px' }}>
-                {deletedForecasts.length} dismissed
+                {dismissedForecasts.length} dismissed
               </span>
             </div>
             <p style={{ fontSize: '13px', color: 'var(--muted)', margin: '0 0 10px' }}>
@@ -444,10 +451,10 @@ export const DataToolsModal: React.FC<DataToolsModalProps> = ({
               <button
                 className="ghost-button"
                 type="button"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', borderColor: deletedForecasts.length > 0 ? 'var(--amber)' : undefined, color: deletedForecasts.length > 0 ? 'var(--amber)' : undefined }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', borderColor: dismissedForecasts.length > 0 ? 'var(--amber)' : undefined, color: dismissedForecasts.length > 0 ? 'var(--amber)' : undefined }}
                 onClick={() => setShowDeletedModal(true)}
               >
-                <Eye size={13} /> View Dismissed Forecasts ({deletedForecasts.length})
+                <Eye size={13} /> View Dismissed Forecasts ({dismissedForecasts.length})
               </button>
             </div>
           </div>
@@ -556,7 +563,7 @@ export const DataToolsModal: React.FC<DataToolsModalProps> = ({
         >
           <div className="dialog-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Trash2 size={16} style={{ color: 'var(--red)' }} /> Dismissed Forecasts ({deletedForecasts.length})
+              <Trash2 size={16} style={{ color: 'var(--red)' }} /> Dismissed Forecasts ({dismissedForecasts.length})
             </h3>
             <button className="icon-button" type="button" aria-label="Close" onClick={() => setShowDeletedModal(false)}>
               <X size={16} />
@@ -566,10 +573,10 @@ export const DataToolsModal: React.FC<DataToolsModalProps> = ({
           <div className="dialog-body" style={{ display: 'flex', flexDirection: 'column', gap: '14px', padding: '12px 0' }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', background: 'rgba(59, 130, 246, 0.08)', border: '1px solid rgba(59, 130, 246, 0.25)', borderRadius: '6px', padding: '10px 12px', fontSize: '12.5px', color: 'var(--ink)' }}>
               <Info size={15} style={{ color: 'var(--kpi-cyan, #38bdf8)', flexShrink: 0, marginTop: '2px' }} />
-              <span>When you delete an auto-calculated forecast (like a monthly credit card settlement due or an unmaterialized salary forecast date), it is recorded here so the projection engine knows not to regenerate it. Click <strong>Restore</strong> on any item to recalculate and display it again.</span>
+              <span>When you delete an auto-calculated forecast (like a monthly credit card settlement due or an unmaterialized salary forecast date), it is recorded here so the projection engine knows not to regenerate it. <strong>Clear All</strong> hides the dismissed records without bringing them back. Only <strong>Restore</strong> allows a forecast to be recalculated and displayed again.</span>
             </div>
 
-            {deletedForecasts.length > 0 && (
+            {visibleForecasts.length > 0 && (
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                 <input
                   type="search"
@@ -583,27 +590,35 @@ export const DataToolsModal: React.FC<DataToolsModalProps> = ({
                   type="button"
                   className="ghost-button"
                   style={{ color: 'var(--red)', fontSize: '12px', padding: '6px 12px' }}
+                  disabled={dismissedForecasts.length === 0}
                   onClick={async () => {
                     const ok = await requestAppConfirm({
                       title: 'Clear Dismissed Forecasts',
-                      message: 'Clear all dismissed forecast records? Any applicable calculated projections will reappear in Cashflow & Forecasts.',
+                      message: 'Clear all dismissed records from this list? They will stay excluded from the forecast. You can review them later using Show cleared.',
                       confirmLabel: 'Clear All',
                       tone: 'danger',
                     });
                     if (ok) {
                       clearAllDeletedForecasts();
+                      setShowClearedForecasts(false);
                     }
                   }}
                 >
-                  Clear All ({deletedForecasts.length})
+                  Clear All ({dismissedForecasts.length})
                 </button>
               </div>
             )}
 
+            {clearedCount > 0 && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
+                <input type="checkbox" checked={showClearedForecasts} onChange={e => setShowClearedForecasts(e.target.checked)} />
+                Show cleared ({clearedCount})
+              </label>
+            )}
             <div style={{ maxHeight: '340px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px', paddingRight: '4px' }}>
-              {deletedForecasts.length === 0 ? (
+              {visibleForecasts.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '36px 16px', color: 'var(--muted)', fontSize: '13.5px' }}>
-                  No dismissed forecasts. All projection calculations are currently active.
+                  No dismissed forecasts to review.{clearedCount > 0 ? " Cleared forecasts remain excluded." : ""}
                 </div>
               ) : filteredDeletedForecasts.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '24px 16px', color: 'var(--muted)', fontSize: '13px' }}>
@@ -634,7 +649,7 @@ export const DataToolsModal: React.FC<DataToolsModalProps> = ({
                               {meta.title}
                             </strong>
                             <span style={{ fontSize: '10px', padding: '1px 6px', borderRadius: '4px', background: 'var(--surface-sunken)', color: 'var(--muted)' }}>
-                              {meta.badge}
+                              {meta.badge}{clearedSet.has(id) ? " · Cleared" : ""}
                             </span>
                           </div>
                           <div style={{ fontSize: '11.5px', color: 'var(--muted)', wordBreak: 'break-all' }}>

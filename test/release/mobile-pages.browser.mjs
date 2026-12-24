@@ -63,6 +63,48 @@ const pages={
 
 try{
  {
+  const t=await setup(390);const {p,button,go,restore,snap}=t;
+  const salaryId='salary-2026-12-20-0', installmentId='installment-clear-qa-2026-12', cardId='credit-settlement-cib-2026-12';
+  await restore({app:'budget-control',version:'2.0',data:{
+    accountBalances:{cib:{name:'QA CIB',balance:3000,maturityDay:5},hsbc:{name:'QA HSBC',balance:4000,maturityDay:30}},
+    cashEntries:[{id:'control',date:'2026-12-08',type:'expense',category:'QA Control payment',account:'cib',amount:100}],
+    salaryAnchorMonth:'2026-12',
+    salaryPattern:[{monthOffset:0,day:20,amount:1000}],
+    installments:[{id:'clear-qa',name:'QA Cleared installment',account:'hsbc',amount:200,frequency:1,totalMonths:1,remainingMonths:1,day:6,startMonth:'2026-12'}],
+    creditDues:{cib:{'2026-12':300}},
+    deletedForecasts:[salaryId,installmentId,cardId]
+  }});
+  const rows=()=>p.locator('#cashflow .cal-ledger li > time').evaluateAll(nodes=>nodes.map(node=>node.dateTime));
+  await go('cashflow');await p.locator('#cashflow .cal-ledger li').first().waitFor();
+  const baselineRows=await rows();
+  assert.deepEqual(baselineRows.filter(date=>date.startsWith('2026-12-')),['2026-12-08'],'Dismissed salary, card and installment stay out of plan');
+  await t.open();await button('View Dismissed Forecasts (3)',t.dlg).click();
+  let inspector=p.getByRole('dialog',{name:'Dismissed Forecasts',exact:true});
+  await inspector.waitFor();
+  await button('Clear All (3)',inspector).click();
+  const confirm=p.getByRole('dialog',{name:'Clear Dismissed Forecasts',exact:true});
+  await confirm.waitFor();
+  await button('Clear All',confirm).click();
+  await inspector.getByText('No dismissed forecasts to review. Cleared forecasts remain excluded.').waitFor();
+  await button('Back to Tools',inspector).click();await t.clickClose();
+  assert.deepEqual(await rows(),baselineRows,'Clear must not restore generated forecasts');
+  await p.reload();await p.locator('#cashflow .cal-ledger li').first().waitFor();
+  assert.deepEqual(await rows(),baselineRows,'Clear must persist after reload');
+  const exported=await snap();
+  assert.deepEqual(exported.deletedForecasts,[salaryId,installmentId,cardId]);
+  assert.deepEqual(exported.clearedForecasts,[salaryId,installmentId,cardId]);
+  await restore({app:'budget-control',version:'2.0',data:exported});await go('cashflow');
+  assert.deepEqual(await rows(),baselineRows,'Clear must survive backup restore');
+  await t.open();await button('View Dismissed Forecasts (0)',t.dlg).click();
+  inspector=p.getByRole('dialog',{name:'Dismissed Forecasts',exact:true});
+  await inspector.getByRole('checkbox',{name:'Show cleared (3)'}).check();
+  await inspector.getByRole('button',{name:'Restore',exact:true}).nth(1).click();
+  await button('Back to Tools',inspector).click();await t.clickClose();
+  assert.deepEqual(await rows(),['2026-12-06',...baselineRows],'Restore alone returns the selected installment');
+  console.log('Dismissed forecast inspector: clear, reload, backup round-trip and selective restore passed.');
+  await t.close();
+ }
+ {
   const t=await setup(390);const {p,go,restore}=t;
   const entry=(id,date,extras={})=>({id,date,type:'expense',category:id,account:'cib',amount:100,...extras});
   await restore({app:'budget-control',version:'2.0',data:{

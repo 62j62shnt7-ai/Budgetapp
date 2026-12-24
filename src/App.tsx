@@ -168,6 +168,7 @@ export const App: React.FC = () => {
       STORAGE_KEYS.entryActuals,
       STORAGE_KEYS.entryActualDates,
       STORAGE_KEYS.deletedForecasts,
+      STORAGE_KEYS.clearedForecasts,
       STORAGE_KEYS.salary,
       STORAGE_KEYS.salaryAnchor,
     ]);

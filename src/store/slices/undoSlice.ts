@@ -108,7 +108,7 @@ export const createUndoSlice: SliceCreator<UndoSlice> = (set, get) => ({
 
     const nextUndoStack = newUndoStack;
     const nextRedoStack = [redoItem, ...redoStack].slice(0, MAX_UNDO_DEPTH);
-    const restored = toRevert.snapshot;
+    const restored = { ...toRevert.snapshot, clearedForecasts: toRevert.snapshot.clearedForecasts ?? [] };
     persistFinancialSnapshot(restored);
 
     saveStorage(STORAGE_KEYS.hasUnsyncedChanges, true);
@@ -153,7 +153,7 @@ export const createUndoSlice: SliceCreator<UndoSlice> = (set, get) => ({
 
     const nextUndoStack = [undoItem, ...undoStack].slice(0, MAX_UNDO_DEPTH);
     const nextRedoStack = newRedoStack;
-    const restored = toApply.snapshot;
+    const restored = { ...toApply.snapshot, clearedForecasts: toApply.snapshot.clearedForecasts ?? [] };
     persistFinancialSnapshot(restored);
 
     saveStorage(STORAGE_KEYS.hasUnsyncedChanges, true);

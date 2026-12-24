@@ -43,6 +43,7 @@ const syncedDataKeys: Array<keyof BudgetStoreState> = [
   'entries',
   'archivedEntries',
   'deletedForecasts',
+  'clearedForecasts',
   'accounts',
   'salaryPattern',
   'payPredictor',

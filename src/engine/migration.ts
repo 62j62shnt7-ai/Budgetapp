@@ -38,6 +38,8 @@ export interface MigratedBudgetDataset {
   creditDueMonths: Record<string, string[]>;
   creditSettlementOverrides: Record<string, CreditSettlementOverride>;
   deletedForecasts: string[];
+  /** Dismissals hidden from the inspector; deletedForecasts still suppresses them. */
+  clearedForecasts: string[];
   instapayFeeConfig: InstaPayFeeConfig;
 }
 
@@ -207,6 +209,7 @@ export function migrateBackupPayload(raw: unknown): MigratedBudgetDataset {
       creditDueMonths: {},
       creditSettlementOverrides: {},
       deletedForecasts: [],
+      clearedForecasts: [],
       instapayFeeConfig: { ...DEFAULT_INSTAPAY_FEE_CONFIG },
     };
   }
@@ -474,6 +477,10 @@ export function migrateBackupPayload(raw: unknown): MigratedBudgetDataset {
 
   const rawDeleted = data.deletedForecasts || parsed.deletedForecasts;
   const deletedForecasts: string[] = Array.isArray(rawDeleted) ? (rawDeleted as string[]) : [];
+  const rawCleared = data.clearedForecasts ?? parsed.clearedForecasts;
+  const clearedForecasts = Array.isArray(rawCleared)
+    ? [...new Set(rawCleared.filter((id): id is string => typeof id === "string" && deletedForecasts.includes(id)))]
+    : [];
 
   // Auto-reconcile & link entities together for smooth affected tracking
   const allMigratedJobs = [...partTimeJobs];
@@ -555,6 +562,7 @@ export function migrateBackupPayload(raw: unknown): MigratedBudgetDataset {
     creditDueMonths,
     creditSettlementOverrides,
     deletedForecasts,
+    clearedForecasts,
     instapayFeeConfig: normalizeInstaPayFeeConfig(data.instapayFeeConfig ?? parsed.instapayFeeConfig ?? DEFAULT_INSTAPAY_FEE_CONFIG),
   };
 }

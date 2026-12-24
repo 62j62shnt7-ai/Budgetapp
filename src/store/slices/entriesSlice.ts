@@ -62,6 +62,7 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
   entries: upgradeLoadedEntries(loadStorage<CashEntry[]>(STORAGE_KEYS.entries, [])),
   archivedEntries: upgradeLoadedEntries(loadStorage<CashEntry[]>(STORAGE_KEYS.archivedEntries, [])),
   deletedForecasts: loadStorage<string[]>(STORAGE_KEYS.deletedForecasts, []),
+  clearedForecasts: loadStorage<string[]>(STORAGE_KEYS.clearedForecasts, []),
   salaryPattern: loadStorage<SalaryPayment[]>(STORAGE_KEYS.salary, defaultSalaryPattern),
   installments: loadStorage<Installment[]>(STORAGE_KEYS.installments, []),
   entryActuals: loadStorage<Record<string, number>>(STORAGE_KEYS.entryActuals, {}),
@@ -1581,8 +1582,11 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
       saveStorage(STORAGE_KEYS.installments, updated);
       saveStorage(STORAGE_KEYS.entries, updatedEntries);
       saveStorage(STORAGE_KEYS.archivedEntries, updatedArchived);
+      const clearedForecasts = get().clearedForecasts.filter(id => updatedDeletedForecasts.includes(id));
       saveStorage(STORAGE_KEYS.deletedForecasts, updatedDeletedForecasts);
+      saveStorage(STORAGE_KEYS.clearedForecasts, clearedForecasts);
       set({
+        clearedForecasts,
         installments: updated,
         entries: updatedEntries,
         archivedEntries: updatedArchived,
@@ -1735,16 +1739,22 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
   restoreDeletedForecast: (id) => {
     return get().runTransaction('Restore Forecast Entry', () => {
       const updated = get().deletedForecasts.filter((fId) => fId !== id);
+      const clearedForecasts = get().clearedForecasts.filter((fId) => fId !== id);
       saveStorage(STORAGE_KEYS.deletedForecasts, updated);
-      set({ deletedForecasts: updated });
+      saveStorage(STORAGE_KEYS.clearedForecasts, clearedForecasts);
+      set({ deletedForecasts: updated, clearedForecasts });
       scheduleAutoDriveSync(get);
     });
   },
 
   clearAllDeletedForecasts: () => {
-    return get().runTransaction('Clear All Deleted Forecasts', () => {
-      saveStorage(STORAGE_KEYS.deletedForecasts, []);
-      set({ deletedForecasts: [] });
+    const state = get();
+    if (state.deletedForecasts.every(id => state.clearedForecasts.includes(id))) return;
+    return get().runTransaction('Clear Dismissed Forecast List', () => {
+      // Keep the tombstones: clearing the inspector must never regenerate a forecast.
+      const clearedForecasts = [...new Set(get().deletedForecasts)];
+      saveStorage(STORAGE_KEYS.clearedForecasts, clearedForecasts);
+      set({ clearedForecasts });
       scheduleAutoDriveSync(get);
     });
   },

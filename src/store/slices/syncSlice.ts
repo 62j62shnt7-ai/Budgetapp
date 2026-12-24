@@ -151,6 +151,7 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
       entryActuals: state.entryActuals,
       entryActualDates: state.entryActualDates,
       deletedForecasts: state.deletedForecasts,
+      ...(state.clearedForecasts.length ? { clearedForecasts: state.clearedForecasts } : {}),
       creditDues: state.creditDues,
       creditDueMonths: state.creditDueMonths,
       creditSettlementOverrides: state.creditSettlementOverrides,
@@ -210,6 +211,7 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
         entryActuals: migrated.entryActuals,
         entryActualDates: migrated.entryActualDates,
         deletedForecasts: migrated.deletedForecasts,
+        clearedForecasts: migrated.clearedForecasts,
         instapayFeeConfig: migrated.instapayFeeConfig,
       };
       persistFinancialSnapshot(atomicPayload);
@@ -235,6 +237,7 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
           entryActuals: migrated.entryActuals,
           entryActualDates: migrated.entryActualDates,
           deletedForecasts: migrated.deletedForecasts,
+          clearedForecasts: migrated.clearedForecasts,
           instapayFeeConfig: migrated.instapayFeeConfig,
           redoStack: [],
           undoToast: null,
@@ -276,6 +279,7 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
         entryActuals: state.entryActuals,
         entryActualDates: state.entryActualDates,
         deletedForecasts: state.deletedForecasts,
+        ...(state.clearedForecasts.length ? { clearedForecasts: state.clearedForecasts } : {}),
         creditSettlementOverrides: state.creditSettlementOverrides,
         archivedEntries: state.archivedEntries,
         instapayFeeConfig: state.instapayFeeConfig,
@@ -304,6 +308,7 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
         entryActuals: {},
         entryActualDates: {},
         deletedForecasts: [],
+        clearedForecasts: [],
         instapayFeeConfig: { ...DEFAULT_INSTAPAY_FEE_CONFIG },
       };
       persistFinancialSnapshot(resetSnapshot);
@@ -341,6 +346,7 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
           entryActuals: (backup.entryActuals as Record<string, number>) || {},
           entryActualDates: (backup.entryActualDates as Record<string, string>) || {},
           deletedForecasts: (backup.deletedForecasts as string[]) || [],
+          clearedForecasts: (backup.clearedForecasts as string[]) || [],
           creditSettlementOverrides: (backup.creditSettlementOverrides as Record<string, CreditSettlementOverride>) || {},
           archivedEntries: upgradeLoadedEntries((backup.archivedEntries as CashEntry[]) || []),
           instapayFeeConfig: normalizeInstaPayFeeConfig(backup.instapayFeeConfig),
@@ -390,6 +396,7 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
           entryActuals: (backup.entryActuals as Record<string, number>) || {},
           entryActualDates: (backup.entryActualDates as Record<string, string>) || {},
           deletedForecasts: (backup.deletedForecasts as string[]) || [],
+          clearedForecasts: (backup.clearedForecasts as string[]) || [],
           creditSettlementOverrides: (backup.creditSettlementOverrides as Record<string, CreditSettlementOverride>) || {},
           archivedEntries: upgradeLoadedEntries((backup.archivedEntries as CashEntry[]) || []),
           instapayFeeConfig: normalizeInstaPayFeeConfig(backup.instapayFeeConfig),
@@ -521,6 +528,11 @@ export const createSyncSlice: SliceCreator<SyncSlice> = (set, get) => {
           if (storedData[STORAGE_KEYS.deletedForecasts]) {
             updates.deletedForecasts = storedData[STORAGE_KEYS.deletedForecasts] as string[];
           }
+          const deletedIds = updates.deletedForecasts ?? get().deletedForecasts;
+          const clearedIds = storedData[STORAGE_KEYS.clearedForecasts];
+          updates.clearedForecasts = Array.isArray(clearedIds)
+            ? clearedIds.filter((id): id is string => typeof id === 'string' && deletedIds.includes(id))
+            : [];
           if (storedData[STORAGE_KEYS.theme]) {
             updates.theme = storedData[STORAGE_KEYS.theme] as 'dark' | 'light' | 'oled';
           }

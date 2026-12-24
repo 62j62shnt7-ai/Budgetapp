@@ -32,6 +32,7 @@ export const STORAGE_KEYS = {
   entryActuals: 'budget-control-entry-actuals',
   entryActualDates: 'budget-control-entry-actual-dates',
   deletedForecasts: 'budget-control-deleted-forecasts',
+  clearedForecasts: 'budget-control-cleared-forecasts',
   archivedEntries: 'budget-control-archived-entries',
   theme: 'budget-control-theme',
   accent: 'budget-control-accent',
@@ -98,7 +99,7 @@ export function loadStorage<T>(key: string, fallback: T): T {
 function validateFallbackShape<T>(key: string, parsed: unknown, fallback: T): T {
   if (Array.isArray(fallback)) {
     if (!Array.isArray(parsed)) return fallback;
-    if (key === STORAGE_KEYS.deletedForecasts) {
+    if (key === STORAGE_KEYS.deletedForecasts || key === STORAGE_KEYS.clearedForecasts) {
       return (parsed.filter((item): item is string => typeof item === 'string') as unknown) as T;
     }
     return (parsed.filter((item) => item !== null && item !== undefined && typeof item === 'object') as unknown) as T;
@@ -366,6 +367,7 @@ export function captureFinancialSnapshot(state: BudgetStoreState): BudgetFinanci
     entries: state.entries,
     archivedEntries: state.archivedEntries,
     deletedForecasts: state.deletedForecasts,
+    clearedForecasts: state.clearedForecasts,
     accounts: state.accounts,
     payPredictor: state.payPredictor,
     salaryPattern: state.salaryPattern,
@@ -388,6 +390,7 @@ export function persistFinancialSnapshot(snapshot: BudgetFinancialSnapshot): voi
     [STORAGE_KEYS.entries, snapshot.entries],
     [STORAGE_KEYS.archivedEntries, snapshot.archivedEntries],
     [STORAGE_KEYS.deletedForecasts, snapshot.deletedForecasts],
+    [STORAGE_KEYS.clearedForecasts, snapshot.clearedForecasts ?? []],
     [STORAGE_KEYS.accounts, snapshot.accounts],
     [STORAGE_KEYS.payPredictor, snapshot.payPredictor ?? ''],
     [STORAGE_KEYS.salary, snapshot.salaryPattern],

@@ -393,6 +393,8 @@ export interface BudgetFinancialSnapshot {
   entries: CashEntry[];
   archivedEntries: CashEntry[];
   deletedForecasts: string[];
+  /** Dismissals hidden from the inspector; deletedForecasts still suppresses them. */
+  clearedForecasts: string[];
   accounts: Record<string, AccountBalance>;
   salaryPattern: SalaryPayment[];
   installments: Installment[];

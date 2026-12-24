@@ -1,7 +1,7 @@
 // Check backup identity before migration fills missing fields with defaults.
 const arraySections = [
   'cashEntries', 'entries', 'items', 'archivedEntries', 'salaryPattern', 'installments',
-  'storageAssets', 'storage', 'partTimeJobs', 'deletedForecasts',
+  'storageAssets', 'storage', 'partTimeJobs', 'deletedForecasts', 'clearedForecasts',
 ] as const;
 const objectSections = [
   'accountBalances', 'accounts', 'ratesData', 'rates', 'entryActuals', 'entryActualDates',
@@ -74,8 +74,10 @@ export function validateBudgetRestore(payload: unknown): void {
       const rows = source[key];
       if (Array.isArray(rows) && !rows.every(record)) fail('Backup field ' + key + ' contains a malformed record.');
     }
-    const removed = source.deletedForecasts;
-    if (Array.isArray(removed) && !removed.every(id => typeof id === 'string')) fail('The dismissed forecast list is malformed.');
+    for (const key of ['deletedForecasts', 'clearedForecasts']) {
+      const ids = source[key];
+      if (Array.isArray(ids) && !ids.every(id => typeof id === 'string')) fail('The dismissed forecast list is malformed.');
+    }
   }
   const { current, archived } = readBackupLedger(payload, data);
   const marked = payload.app === 'budget-control' && ledgerKeys.some(key => Object.hasOwn(data, key));

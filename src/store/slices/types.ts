@@ -60,6 +60,8 @@ export interface EntriesSlice {
   entries: CashEntry[];
   archivedEntries: CashEntry[];
   deletedForecasts: string[];
+  /** Dismissals hidden from the inspector; deletedForecasts still suppresses them. */
+  clearedForecasts: string[];
   entryActuals: Record<string, number>;
   entryActualDates: Record<string, string>;
   salaryPattern: SalaryPayment[];
