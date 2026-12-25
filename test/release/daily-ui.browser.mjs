@@ -53,6 +53,37 @@ async function setup(width=1440,dist=path){
 }
 
 try {
+ // A first crossing differs from both the deepest point and a positive month end.
+ for(const width of [390,1440]){
+  const t=await setup(width);const {p,button,go,restore}=t;
+  await restore({app:'budget-control',version:'2.0',data:{
+   accountBalances:{cib:{name:'QA CIB',balance:1000}},
+   cashEntries:[
+    {id:'first',date:'2026-12-05',type:'expense',category:'QA First crossing',account:'cib',amount:1200},
+    {id:'deep',date:'2026-12-08',type:'expense',category:'QA Deepest crossing',account:'cib',amount:1800},
+    {id:'recovery',date:'2026-12-20',type:'income',category:'QA Recovery',account:'cib',amount:3000}
+   ],salaryPattern:[],installments:[],creditDues:{},creditSettlementOverrides:{}
+  }});
+  await go('dashboard');
+  assert.match(await p.locator('#fLineSafeToSpend').textContent(),/-2,000/);
+  assert.match(await p.locator('.daily-balance-note').textContent(),/Shortfall starts Dec 5.*-200 EGP.*Lowest projected balance on Dec 8/);
+  const marker=p.locator('[data-first-shortfall-date]');
+  assert.equal(await marker.getAttribute('data-first-shortfall-date'),'2026-12-05');
+  assert.equal(await marker.getAttribute('data-first-shortfall-balance'),'-200');
+  assert.ok(await marker.locator('circle').first().isVisible());
+  assert.match(await p.locator('.daily-first-shortfall').textContent(),/Dec 5.*-200 EGP/);
+  await button('Monthly',p.getByRole('group',{name:'Forecast view'})).click();
+  assert.equal(await marker.getAttribute('data-first-shortfall-date'),'2026-12-05');
+  assert.equal(await marker.getAttribute('data-first-shortfall-balance'),'-200');
+  await p.getByRole('slider',{name:'Explore months'}).press('Home');
+  assert.match(await p.locator('.daily-forecast-readout').textContent(),/First shortfall from hereDec 5.*Lowest balance onDec 8/);
+  assert.ok(await button('Open plan',p.locator('.daily-cash')).isVisible());
+  assert.ok(await button('See accounts',p.locator('.daily-cash')).isVisible());
+  assert.equal(await button('Open plan').count(),1);
+  await button('Open plan',p.locator('.daily-cash')).click();await p.locator('#cashflow').waitFor();
+  await t.close();
+ }
+ console.log('First crossing and deepest negative remain distinct; red dot and Open plan verified in entry/monthly views, mobile/desktop.');
  const metrics=['#fLineSafeToSpend','#actualCashToday','#totalNetWorth','#fLineLowestPoint','#fLineEndCash','#fLineStartCash','#fLineEntryCount','#cibCreditDue','#hsbcCreditDue'];
  const headline=async p=>{const out=[];for(const m of metrics)out.push((await p.locator(m).textContent()).replace(/\s*EGP\s*$/,'').trim());return out;};
  const before=await setup(1440,baselineDist);
@@ -71,7 +102,7 @@ try {
    assert.equal(Number(metricsNow[0].replaceAll(',','')),signedLow<0?signedLow:Math.round(signedLow));
    if(signedLow<0){
      assert.ok(await p.locator('.daily-balance-shortfall').count());
-     assert.match(await p.locator('.daily-balance-note').textContent(),/Projected shortfall on/);
+     assert.match(await p.locator('.daily-balance-note').textContent(),/Shortfall starts/);
    }
    // Signed room intentionally differs from the baseline.
    metricsNow[0]=head[0];
@@ -125,7 +156,7 @@ try {
     await monthly.press('Home');await monthly.press('ArrowRight');
     assert.ok(Number(await readout.getAttribute('data-selected-balance'))>0);
     assert.ok(parseMoney(await readout.locator('dl>div').filter({hasText:'Room to spend at month end'}).locator('dd').textContent())<0,'later intramonth deficit is shown as a signed shortfall despite positive month-end balances');
-    await readout.getByText('Shortfall on',{exact:true}).waitFor();
+    await readout.getByText('First shortfall from here',{exact:true}).waitFor();
    }
    await monthly.press('End');
    await readout.getByText('Closing balance',{exact:true}).waitFor();
@@ -221,7 +252,9 @@ try {
    await button('Cards',nav).click();await p.locator('#cards').waitFor();
    await button('Accounts',nav).click();await p.locator('#accounts').waitFor();
    await button('Today',nav).click();await p.locator('.daily-cash').waitFor();
-   await button('Open plan').click();await p.locator('#cashflow').waitFor();
+   assert.ok(await button('See accounts',p.locator('.daily-cash')).isVisible());
+   assert.ok(await button('Open plan',p.locator('.daily-cash')).isVisible());
+   await button('Open plan',p.locator('.daily-cash')).click();await p.locator('#cashflow').waitFor();
    const colors=async()=>p.locator('#dashboard').evaluate(()=>{
     const style=(selector,property)=>getComputedStyle(document.querySelector(selector))[property];
     return [style('.daily-balance-card','backgroundImage'),style('.daily-cash .cal-primary','backgroundColor'),style('[data-daily-trajectory]','stroke')];

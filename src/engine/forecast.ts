@@ -584,7 +584,7 @@ export function calculateForecast(
 export function getLowestProjectedBalance(
   entries: CashEntry[],
   openingBalance: number
-): { balance: number; date: string | null } {
+): { balance: number; date: string | null; shortfallDate: string | null; shortfallBalance: number | null } {
   const sorted = [...entries]
     .filter((entry) => entry.date)
     .sort((a, b) => {
@@ -592,19 +592,25 @@ export function getLowestProjectedBalance(
       if (a.type !== b.type) return a.type === 'income' ? -1 : 1;
       return 0;
     });
-  let running = openingBalance;
-  let lowest = openingBalance;
+  let running = Math.round(openingBalance * 100) / 100;
+  let lowest = running;
   let lowestDate: string | null = null;
+  let shortfallDate: string | null = null;
+  let shortfallBalance: number | null = running < 0 ? running : null;
 
   sorted.forEach((entry) => {
-    running += Number(entry.amount || 0) * (entry.type === 'income' ? 1 : -1);
+    running = Math.round((running + Number(entry.amount || 0) * (entry.type === 'income' ? 1 : -1)) * 100) / 100;
+    if (shortfallBalance === null && running < 0) {
+      shortfallDate = entry.date;
+      shortfallBalance = running;
+    }
     if (running < lowest) {
       lowest = running;
       lowestDate = entry.date;
     }
   });
 
-  return { balance: Math.round(lowest * 100) / 100, date: lowestDate };
+  return { balance: Math.round(lowest * 100) / 100, date: lowestDate, shortfallDate, shortfallBalance };
 }
 
 export function getLowestProjectedBalanceAfterSpend(

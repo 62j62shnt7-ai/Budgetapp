@@ -149,7 +149,7 @@ export function CalendarShortfalls({model,onEntry,onLoan,forecastMonths=12}: {mo
  const period=summary.deficitPeriods[selected];
  return <div className="cal-spread"><div className="cal-stack"><Sheet kicker="FORECAST RISK" title="Balance shortfalls" actions={<Action onClick={onLoan}>Bridge with loan</Action>}>
    {!summary.deficitPeriods.length&&<Empty>No projected cash shortfalls in this horizon.</Empty>}
-   {summary.deficitPeriods.map((p,i)=><Item key={p.startDate+i} label={shortDate(p.startDate)} sub={p.isResolved?'Recovers '+shortDate(p.resolvedDate??''):'No recovery in forecast'} amount={money(p.lowestBalance)} tone="out" onClick={()=>setSelected(i)}/>)}
+   {summary.deficitPeriods.map((p,i)=><Item key={p.startDate+i} label={shortDate(p.startDate)} sub={'Starts at '+money(p.startAmount)+' · '+(p.isResolved?'Recovers '+shortDate(p.resolvedDate??''):'No recovery in forecast')+' · Lowest'} amount={money(p.lowestBalance)} tone="out" onClick={()=>setSelected(i)}/>)}
  </Sheet><Sheet kicker="CARRIED INTO FORECAST" title="Overdue entries">
    {!overdue.length&&<Empty>No overdue items in this horizon.</Empty>}
    {overdue.map(({entry,remaining,daysOverdue})=><div key={entry.id} className="cal-overdue-entry">
@@ -160,6 +160,6 @@ export function CalendarShortfalls({model,onEntry,onLoan,forecastMonths=12}: {mo
     {payment?.entry.id===entry.id&&<InlinePayment key={entry.id} entry={payment.entry} initialAmount={payment.remaining} forecastMonths={forecastMonths} onClose={()=>setPayment(null)}/>}
    </div>)}
  </Sheet></div><aside className="cal-inspector"><Sheet kicker="RECOVERY DETAILS" title={period?shortDate(period.startDate):'No shortfall selected'}>
-   {!period?<Empty>The forecast steps behind a shortfall will appear here.</Empty>:<><Fact label="Lowest balance" tone="out">{money(period.lowestBalance)}</Fact>{period.steps.map((s,i)=><Item key={i} label={s.category} sub={shortDate(s.date)} amount={money(s.balance)} tone={amountTone(s.balance)} onClick={s.entry?()=>onEntry(s.entry!):undefined}/>)}</>}
+   {!period?<Empty>The forecast steps behind a shortfall will appear here.</Empty>:<><Fact label="First negative balance" tone="out">{money(period.startAmount)}<small>{shortDate(period.startDate)} · {period.initialTrigger}</small></Fact><Fact label="Lowest balance" tone="out">{money(period.lowestBalance)}<small>{shortDate(period.lowestDate)}</small></Fact>{period.steps.map((s,i)=><Item key={i} label={s.category} sub={shortDate(s.date)} amount={money(s.balance)} tone={amountTone(s.balance)} onClick={s.entry?()=>onEntry(s.entry!):undefined}/>)}</>}
  </Sheet></aside></div>;
 }

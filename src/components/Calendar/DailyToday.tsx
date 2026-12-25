@@ -9,7 +9,7 @@ import { DateUtils } from '../../engine/dateUtils';
 import { getComingDuePayments } from './comingDuePayments';
 import { cardFundingPresentation } from './cardFundingPresentation';
 import type { CalendarMoney } from './CalendarRunway';
-import { Action, Empty, Sheet, amountTone, displayAccountName, money, shortDate, whole } from './CalendarPrimitives';
+import { Action, Empty, Sheet, amountTone, displayAccountName, postedFundingName, money, shortDate, whole } from './CalendarPrimitives';
 
 type TodayProps = {
  model:CalendarMoney;
@@ -21,7 +21,7 @@ export function DailyToday({model,onEntry,onExpense,onPlan,onAccounts,onCards,on
   <section className="daily-cash" aria-label="Today’s money">
    <div className={model.low.balance<0?'daily-balance-card daily-balance-shortfall':'daily-balance-card'}>
     <p>Room to spend</p><div className="daily-balance-number"><span id="fLineSafeToSpend">{(model.low.balance<0?money(model.low.balance):whole(model.low.balance)).replace(/ EGP$/,'')}</span> <small>EGP</small></div>
-    <p className="daily-balance-note">{model.low.balance<0?'Projected shortfall on '+(model.low.date?shortDate(model.low.date):'today')+'.':'After planned spending and bills in the current forecast.'}</p>
+    <p className="daily-balance-note">{model.low.balance<0?'Shortfall starts '+(model.low.shortfallDate?shortDate(model.low.shortfallDate):'today')+' at '+money(model.low.shortfallBalance??model.low.balance)+'. Lowest projected balance on '+(model.low.date?shortDate(model.low.date):'today')+'.':'After planned spending and bills in the current forecast.'}</p>
    </div>
    <div className="daily-position">
     <div><span>In your accounts</span><strong id="actualCashToday" data-finance-tone={model.totalCash<0?'out':undefined}>{money(model.totalCash)}</strong></div>
@@ -65,8 +65,8 @@ export function DailyRecent({model,onActivity,onActivityList}:{model:CalendarMon
  return <Sheet className="daily-recent" kicker="ACTIVITY" title="Recent entries" actions={<Action onClick={onActivityList}>View all activity</Action>}>
   {!records.length&&<Empty>Recorded expenses and income will appear here.</Empty>}
   <ul className="daily-activity-list">{records.map(row=><li key={row.id}><button type="button" className="daily-row" onClick={()=>onActivity(row)}>
-   <span className={'daily-glyph '+(row.type==='income'?'daily-inflow':'')} aria-hidden="true">{isCreditCardExpense(row)?<CreditCard size={16}/>:<History size={16}/>}</span>
-   <span className="daily-row-copy"><b>{row.category}</b><small>{shortDate(getEntryActualDate(row,dates))} · {isCreditCardExpense(row)?'Credit card purchase':row.draws?.some(linkedCardKey)?'Includes card payment':row.account==='none'?'No bank movement':displayAccountName(row.account)}</small></span>
+   <span className={'daily-glyph '+(row.type==='income'?'daily-inflow':'')} aria-hidden="true">{(isCreditCardExpense(row)||row.draws?.some(linkedCardKey))?<CreditCard size={16}/>:<History size={16}/>}</span>
+   <span className="daily-row-copy"><b>{row.category}</b><small>{shortDate(getEntryActualDate(row,dates))} · {isCreditCardExpense(row)?displayAccountName(row.account)+' · Credit card purchase':row.draws?.some(linkedCardKey)?postedFundingName(row):row.account==='none'?'No bank movement':displayAccountName(row.account)}</small></span>
    <strong data-finance-tone={row.type==='income'?'in':'out'}>{row.type==='income'?'+':'−'}{money(getEntryActualAmount(row,actuals))}</strong>
   </button></li>)}</ul>
   {records.length>0&&<p className="cal-note daily-recent-note">Shows recorded principal. Open an entry to see its funding and fee details.</p>}

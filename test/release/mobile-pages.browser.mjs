@@ -267,12 +267,49 @@ try{
   assert.equal(entry.draws[1].bankDebitRecorded,false);
   await go('dashboard');
   assert.match(await p.locator('#fLineSafeToSpend').textContent(),/2,000/);
+  assert.match(await p.locator('.daily-recent').getByRole('button',{name:/^Home/}).textContent(),/HSBC \+ CIB CREDIT/);
+  await go('cashflow');
+  assert.match(await p.locator('#cashflow .cal-ledger').getByRole('button',{name:/^Home/}).first().textContent(),/Paid via HSBC \+ CIB CREDIT/);
   await go('history');
-  await p.locator('#history .cal-ledger').getByRole('button',{name:/^Home/}).first().click();
+  const homeRow=p.locator('#history .cal-ledger').getByRole('button',{name:/^Home/}).first();
+  assert.match(await homeRow.textContent(),/HSBC \+ CIB CREDIT.* · Credit swipes/);
+  await homeRow.click();
   await p.getByText('Payment breakdown',{exact:true}).click();
   assert.match(await p.locator('.cal-inspector').textContent(),/CIB CREDIT/);
+  await button('Filters').click();
+  await p.getByLabel('Account',{exact:true}).selectOption('cib credit');
+  assert.match(await homeRow.textContent(),/CIB CREDIT.* · Credit swipes/);
+  assert.doesNotMatch(await homeRow.textContent(),/HSBC/);
+  assert.deepEqual(await snap(),after,'Labels and filters must not change financial records');
   await t.close();
   console.log('Linked card payment: signed shortfall, bank/card preview, cancel, mixed payment, reload and History passed.');
+ }
+ {
+  const t=await setup(390);const {p,button,go,restore,snap}=t;
+  await restore({app:'budget-control',version:'2.0',data:{
+    accountBalances:{cib:{name:'QA CIB',balance:5000,maturityDay:15},hsbc:{name:'QA HSBC',balance:5000,maturityDay:31}},
+    cashEntries:[{id:'hsbc-paid',date:'2026-12-02',type:'expense',category:'QA bill paid by HSBC',account:'cib',amount:500}],
+    salaryPattern:[],installments:[],creditDues:{},creditSettlementOverrides:{}
+  }});
+  await go('cashflow');await button('Add partial payment for QA bill paid by HSBC').click();
+  const form=p.getByRole('form',{name:'Payment for QA bill paid by HSBC',exact:true});
+  await form.getByLabel('Payment amount (EGP)').fill('500');
+  await form.getByLabel('Funding').selectOption('card:hsbc');
+  await button('Save payment',form).click();await form.waitFor({state:'hidden'});
+  await p.reload();await go('dashboard');
+  const recent=p.locator('.daily-recent').getByRole('button',{name:/^QA bill paid by HSBC/});
+  assert.match(await recent.textContent(),/HSBC CREDIT/);
+  await go('history');
+  const row=p.locator('#history .cal-ledger').getByRole('button',{name:/^QA bill paid by HSBC/});
+  assert.match(await row.textContent(),/HSBC CREDIT.* · Credit swipes/);
+  assert.doesNotMatch(await row.textContent(),/CIB/);
+  await row.click();assert.match(await p.locator('.cal-inspector').textContent(),/AccountHSBC CREDIT/);
+  const after=await snap();
+  assert.equal(after.cashEntries.find(e=>e.id==='hsbc-paid').account,'cib');
+  assert.equal(after.accountBalances.cib.balance,5000);
+  assert.equal(after.accountBalances.hsbc.balance,5000);
+  await t.close();
+  console.log('HSBC-only payment displays card source on Today and Activity; neither bank balance changed.');
  }
  for(const width of [320,390,430,768,1440]){
    const t=await setup(width),{p,button,go}=t;

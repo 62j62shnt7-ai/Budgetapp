@@ -114,7 +114,7 @@
 }
 .daily-outlook-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
 .daily-outlook-heading .daily-chart-kicker{margin:0}
-.daily-app .daily-actions .daily-open-plan-mobile{display:none}
+.daily-app .daily-actions .daily-open-plan-mobile{display:inline-flex}
 @media(max-width:820px){
  .daily-outlook-heading .cal-button,.daily-app .daily-actions .daily-add-expense-desktop{display:none}
  .daily-app .daily-actions .daily-open-plan-mobile{display:inline-flex;min-height:44px}
@@ -363,3 +363,6 @@
 .cal-payment-option span{min-width:0}
 .cal-payment-preview-value{text-align:right;flex-shrink:0}
 @media(max-width:480px){.cal-payment-preview-value{flex-shrink:1}}
+
+.daily-first-shortfall{display:flex;align-items:center;flex-wrap:wrap;gap:5px;color:var(--cal-risk)}
+.daily-first-shortfall-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ef4444;flex:none;box-shadow:0 0 0 2px var(--surface),0 0 0 3px #ef4444;margin:0 4px}

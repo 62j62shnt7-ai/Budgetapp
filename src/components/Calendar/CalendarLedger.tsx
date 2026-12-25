@@ -13,7 +13,7 @@ import { showAppNotice } from '../Common/UndoToast';
 import { buildEntryClearOptions, buildEntryDeleteOptions } from '../../utils/affectedRecords';
 import { AffectedRecordsModal } from '../Modals/AffectedRecordsModal';
 import type { CashEntry, EntryDraw } from '../../types';
-import { Action, Empty, Item, Sheet, amountTone, displayAccountName, money, monthName, shortDate } from './CalendarPrimitives';
+import { Action, Empty, Item, Sheet, amountTone, displayAccountName, postedFundingName, money, monthName, shortDate } from './CalendarPrimitives';
 import { InlinePayment, supportsInlinePayment } from './InlinePayment';
 import { canCorrectPartialPayment } from '../../engine/paymentCorrection';
 import { EditHistoryPayment, type HistoryPaymentTarget } from './EditHistoryPayment';
@@ -136,6 +136,11 @@ export function CalendarLedger({model, posted, onEdit, onAdd, onPlan, forecastMo
  const tagsFor=(e:CashEntry,draw?:EntryDraw)=>[...getEntryTags(draw?{...e,draws:undefined}:e),...(draw?.tag??'').split(',').map(t=>t.trim()).filter(Boolean),...(isCreditCardExpense(e)||(draw&&linkedCardKey(draw))?['Credit swipes']:e.isCreditSettlement||e.id.startsWith('credit-settlement-')?['Credit settlement']:[])];
  const drawDate=(e:CashEntry,d:EntryDraw)=>d.date||getEntryActualDate(e,actualDates);
  const drawMatch=(e:CashEntry,d:EntryDraw)=>inDates(drawDate(e,d))&&inAccount(d.account||e.account)&&inTag(tagsFor(e,d));
+ const fundingName=(e:CashEntry)=>posted
+  ?postedFundingName(e,e.draws?.filter(d=>drawMatch(e,d)))
+  :displayAccountName(e.account);
+ const visibleCardPayment=(e:CashEntry)=>posted&&e.draws?.some(d=>drawMatch(e,d)&&linkedCardKey(d));
+ const paidVia=(e:CashEntry)=>!posted&&e.draws?.some(linkedCardKey)?' · Paid via '+postedFundingName(e):'';
  const actualFor=(e:CashEntry)=>{
   const matched=e.draws?.filter(d=>drawMatch(e,d))??[];
   const gross=matched.length?matched.reduce((a,d)=>a+d.amount,0):getEntryActualAmount(e,actuals);
@@ -302,7 +307,7 @@ export function CalendarLedger({model, posted, onEdit, onAdd, onPlan, forecastMo
     {!analytics&&<>{!results.length&&<Empty>No matching entries.</Empty>}
     <ol className="cal-timeline cal-ledger">{results.slice(0,limit).map(e=>{const source=getOriginal(e);return <li key={e.id} className={highlight===e.id||selected===e.id?'selected':''} data-payment-open={payment?.row.id===e.id?true:undefined}>
       <time dateTime={date(e)}>{shortDate(date(e))}</time><i className={e.type==='income'?'credit':e.isCreditSettlement?'statement':''}/>
-      <Item label={e.category} sub={<>{displayAccountName(e.account)}{e.tag?' · '+e.tag:''}{!posted&&e.date<model.today?' · carried forward':''}</>} amount={`${e.type==='income'?'+':'−'}${money(posted?actualFor(e):forecastAmount(e))}`} tone={e.type==='income'?'in':'out'} onClick={()=>{setSelected(e.id);setHome(null);setHomeError('');if(window.innerWidth<=850)requestAnimationFrame(()=>document.getElementById('ledger-inspector')?.scrollIntoView({block:'start'}));}}/>
+      <Item label={e.category} sub={<>{fundingName(e)}{paidVia(source)}{e.tag?' · '+e.tag:''}{visibleCardPayment(e)&&!e.tag?.toLowerCase().includes('credit swipe')?' · Credit swipes':''}{!posted&&e.date<model.today?' · carried forward':''}</>} amount={`${e.type==='income'?'+':'−'}${money(posted?actualFor(e):forecastAmount(e))}`} tone={e.type==='income'?'in':'out'} onClick={()=>{setSelected(e.id);setHome(null);setHomeError('');if(window.innerWidth<=850)requestAnimationFrame(()=>document.getElementById('ledger-inspector')?.scrollIntoView({block:'start'}));}}/>
       {!posted&&(entries.some(row=>row.id===source.id)||/^(credit-settlement|installment)-/.test(source.id))&&supportsInlinePayment(source)&&(isHomeExpense(source)||source.amount>getEntryActualAmount(source,actuals))&&
        <button className="cal-button cal-inline-pay-button" type="button" aria-label={'Add partial payment for '+source.category}
         aria-expanded={payment?.row.id===e.id} onClick={()=>setPayment({entry:source,row:e})}>+ Payment</button>}
@@ -341,7 +346,8 @@ export function CalendarLedger({model, posted, onEdit, onAdd, onPlan, forecastMo
   <Sheet title={chosen?.category??'Select an entry'} kicker={posted?'POSTED DETAILS':'SCHEDULE DETAILS'}>
     {!chosen?<Empty>Choose a row to inspect the amount, date and linked actions.</Empty>:<>
       <Item label={posted?'Actual date':'Scheduled date'} amount={shortDate(date(chosen))}/>
-      <Item label="Account" amount={displayAccountName(chosen.account)}/>
+      <Item label={posted?'Account':'Planned account'} amount={fundingName(chosen)}/>
+      {!posted&&original?.draws?.some(linkedCardKey)&&<Item label="Paid via" amount={postedFundingName(original)}/>}
       <Item label="Planned" amount={money(getOriginal(chosen).amount)}/>
       <Item label="Recorded actual" amount={money(getEntryActualAmount(getOriginal(chosen),actuals))}/>
       {!posted&&<Item label="Projected cash after entry" amount={model.balanceAfter.has(chosen.id)?money(model.balanceAfter.get(chosen.id)!):'—'}/>}

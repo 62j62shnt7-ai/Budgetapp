@@ -58,7 +58,7 @@ export function CalendarRunway({model,months,setMonths,onEntry,onAdd,onCards,onT
  const changeHorizon=(m:number)=>{setMonths(m);setScenario(undefined);setDate(model.today);};
  const end=model.forecast.at(-1)?.balance??model.totalCash;
  const {assets,rates}=useBudgetStore(useShallow(s=>({assets:s.storageAssets,rates:s.rates})));
- const shortfall=[...model.deficitPeriods].sort((a,b)=>a.lowestBalance-b.lowestBalance)[0];
+ const shortfall=model.deficitPeriods[0];
  const gap=shortfall?Math.max(0,-shortfall.lowestBalance):0;
  const timing=shortfall&&model.rows.find(e=>e.date>=shortfall.startDate&&e.date<=shortfall.lowestDate&&e.type==='expense'&&e.amount>0&&
   !e.loanId&&!e.isCreditSettlement&&!e.locked&&!isCreditCardExpense(e)&&!e.id.startsWith('installment-')&&
@@ -77,8 +77,8 @@ export function CalendarRunway({model,months,setMonths,onEntry,onAdd,onCards,onT
 
  return <>
  <DailyToday model={model} onEntry={onEntry} onExpense={onAdd} onPlan={onPlan} onAccounts={onAccounts} onCards={onCards} onData={onImport}/>
- {shortfall&&gap>0&&<Sheet className="cal-shortfall-action-center" kicker="FORECAST SHORTFALL" title={money(gap)+' short on '+shortDate(shortfall.lowestDate)}>
-  <p className="cal-note">{shortfall.resolvedDate?'Projected recovery '+shortDate(shortfall.resolvedDate)+'.':'No recovery within this horizon.'} Reviewing an option makes no changes.</p>
+ {shortfall&&gap>0&&<Sheet className="cal-shortfall-action-center" kicker="FORECAST SHORTFALL" title={'Shortfall starts '+shortDate(shortfall.startDate)}>
+  <p className="cal-note">First negative balance {money(shortfall.startAmount)}. Lowest in this period {money(shortfall.lowestBalance)} on {shortDate(shortfall.lowestDate)}. {shortfall.resolvedDate?'Projected recovery '+shortDate(shortfall.resolvedDate)+'.':'No recovery within this horizon.'} Reviewing an option makes no changes.</p>
   <div className="cal-stack" aria-label="Options for this cash shortfall" role="group">
    {reserves.map(r=><Item key={r.kind} label={(r.kind==='gold'?'Review gold reserve':'Review foreign currency')+' · '+r.asset.name}
     sub={`About ${r.amount.toLocaleString('en') } ${r.unit} at ${money(r.rate)} per ${r.unit}`+(r.available<r.amount?`; holding covers about ${money(r.available*r.rate)}`:'')}
@@ -88,7 +88,7 @@ export function CalendarRunway({model,months,setMonths,onEntry,onAdd,onCards,onT
   </div>
  </Sheet>}
  <div id="daily-cash-outlook" className="daily-outlook">
-  <div className="daily-outlook-heading"><p className="cal-kicker daily-chart-kicker">CASH OUTLOOK</p><Action onClick={onPlan}>Open plan</Action></div>
+  <div className="daily-outlook-heading"><p className="cal-kicker daily-chart-kicker">CASH OUTLOOK</p></div>
    <Sheet className="daily-cash-forecast" kicker="PROJECTED CASH" title="Cash forecast">
     <div className="daily-forecast-controls">
       <div className="cal-segments" role="group" aria-label="Forecast view">
@@ -103,7 +103,7 @@ export function CalendarRunway({model,months,setMonths,onEntry,onAdd,onCards,onT
       <Fact label="Starting cash"><span id="fLineStartCash" data-finance-tone={model.totalCash<0?'out':undefined}>{money(model.totalCash)}</span><small>Today</small></Fact>
       <Fact label="Ending cash"><span id="fLineEndCash" className={end<0?'daily-forecast-negative':''}>{money(end)}</span><small>{shortDate(model.horizonEnd)}</small></Fact>
       <Fact label="Lowest balance"><span id="fLineLowestPoint" className={model.low.balance<0?'daily-forecast-negative':''}>{money(model.low.balance)}</span><small>{model.low.date?shortDate(model.low.date):'Today'}</small></Fact>
-      <Fact label="Room to spend"><span data-finance-tone={amountTone(model.low.balance)}>{money(model.low.balance)}</span><small>{model.low.balance<0?'Shortfall on '+(model.low.date?shortDate(model.low.date):'today'):'Based on the lowest balance'}</small></Fact>
+      <Fact label="Room to spend"><span data-finance-tone={amountTone(model.low.balance)}>{money(model.low.balance)}</span><small>{model.low.balance<0?'Starts '+(model.low.shortfallDate?shortDate(model.low.shortfallDate):'today'):'Based on the lowest balance'}</small></Fact>
       <Fact label="Upcoming entries"><span id="fLineEntryCount">{model.rows.length} Entries</span><small data-finance-tone={amountTone(end-model.totalCash)}>{end>=model.totalCash?'+':''}{money(end-model.totalCash)} net change</small></Fact>
     </div>
     <ForecastChart key={mode+'-'+months} variant="daily" entries={model.cashRows} totalCash={model.totalCash} rangeMonths={months}
@@ -116,7 +116,7 @@ export function CalendarRunway({model,months,setMonths,onEntry,onAdd,onCards,onT
         <label>Date<input type="date" value={date} min={model.today} max={model.horizonEnd} required onChange={e=>{setDate(e.target.value);setScenario(undefined);}} /></label>
         <button type="submit" className="cal-button"><FlaskConical size={15}/>Run simulation</button>
       </form>
-      {sim&&<p role="status" id="forecastSimVerdict" className={sim.lowestBalance<0?'daily-forecast-negative':'cal-in'}>{sim.lowestBalance<0?'Forecast turns negative. ':'Forecast does not turn negative. '}Lowest balance {money(sim.lowestBalance)} on {sim.lowestDate?shortDate(sim.lowestDate):'the starting day'}.</p>}
+      {sim&&<p role="status" id="forecastSimVerdict" className={sim.lowestBalance<0?'daily-forecast-negative':'cal-in'}>{sim.lowestBalance<0?'Shortfall starts '+(model.totalCash<0?'today':sim.triggerDate?shortDate(sim.triggerDate):'today')+'. ':'Forecast does not turn negative. '}Lowest balance {money(sim.lowestBalance)} on {sim.lowestDate?shortDate(sim.lowestDate):'the starting day'}.</p>}
       {scenario&&<Action onClick={()=>setScenario(undefined)}>Clear simulation</Action>}
       <p className="cal-note">The test does not add an entry or change your balance.</p>
     </details>

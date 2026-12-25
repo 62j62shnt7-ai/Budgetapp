@@ -139,10 +139,10 @@ export function InlinePayment({entry,onClose,initialAmount,forecastMonths=12}:{e
   {isCard&&<p className="cal-note">No bank debit now. The purchase will appear on the selected card's statement.</p>}
   {preview&&<section className="cal-payment-preview" aria-label="Compare payment options">
    <p><strong>Compare cash impact</strong> · {forecastMonths}-month forecast</p>
-   <p className="cal-note">Current Safe to Spend: <strong data-finance-tone={amountTone(preview.before.balance)}>{money(preview.before.balance)}</strong>{preview.before.balance<0?' · '+shortDate(preview.before.date??DateUtils.todayString()):''}</p>
+   <p className="cal-note">Current Safe to Spend: <strong data-finance-tone={amountTone(preview.before.balance)}>{money(preview.before.balance)}</strong>{preview.before.balance<0?' · starts '+shortDate(preview.before.shortfallDate??DateUtils.todayString()):''}</p>
    {preview.rows.map(row=><button key={row.key} type="button" className="cal-payment-option" aria-pressed={account===row.key} disabled={!row.result||status!=='idle'} onClick={()=>{setAccount(row.key);if(row.key!==comparisonBank)setFee(false);}}>
     <span><b>{row.label}</b><small>{row.result?(row.result.statement?'Due '+shortDate(row.result.statement.date)+' · statement '+money(row.result.statement.amount):row.key==='none'?'No bank debit':'Bank debit '+money(row.result.debit)):row.error}</small></span>
-    {row.result&&<span className="cal-payment-preview-value"><strong data-finance-tone={amountTone(row.result.low.balance)}>{money(row.result.low.balance)}</strong><small>{row.result.low.balance<0?'Shortfall '+shortDate(row.result.low.date??DateUtils.todayString()):'Safe to Spend'}</small></span>}
+    {row.result&&<span className="cal-payment-preview-value"><strong data-finance-tone={amountTone(row.result.low.balance)}>{money(row.result.low.balance)}</strong><small>{row.result.low.balance<0?'Starts '+shortDate(row.result.low.shortfallDate??DateUtils.todayString()):'Safe to Spend'}</small></span>}
    </button>)}
    <p className="cal-note">Preview only. No balances or entries change until Save payment.</p>
   </section>}

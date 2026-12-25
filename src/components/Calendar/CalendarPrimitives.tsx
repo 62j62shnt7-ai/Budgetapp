@@ -1,8 +1,20 @@
 import type { ReactNode } from 'react';
 import { ArrowRight, type LucideIcon } from 'lucide-react';
+import type { CashEntry, EntryDraw } from '../../types';
+import { linkedCardKey } from '../../engine/creditCards';
+import { cardPaymentAccount } from '../../engine/entryPayments';
 import { DateUtils, formatMoney, formatWholeMoney } from '../../engine/dateUtils';
 
 export const displayAccountName = (value?: string) => value?.trim().toUpperCase() ?? '';
+// The parent account is the planned funding source, not necessarily the posted one.
+export function postedFundingName(entry: CashEntry, draws: EntryDraw[] = entry.draws ?? []): string {
+  if (!entry.draws?.some(linkedCardKey) || !draws.length) return displayAccountName(entry.account);
+  const names = draws.filter(draw => draw.amount > 0).map(draw => {
+    const card = linkedCardKey(draw);
+    return card ? displayAccountName(cardPaymentAccount(card)) : displayAccountName(draw.account || entry.account);
+  });
+  return [...new Set(names.filter(Boolean))].join(' + ') || displayAccountName(entry.account);
+}
 export const money = (value: number) => formatMoney(value);
 export const whole = (value: number) => formatWholeMoney(value);
 export const shortDate = (value: string) => value ? DateUtils.formatDisplayDate(value) : 'Not scheduled';
