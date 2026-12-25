@@ -38,6 +38,8 @@ export interface EntryDraw {
   storageAssetId?: string;
   /** Fee charged for this actual bank transfer, kept separate from principal. */
   paymentMethod?: 'instapay';
+  /** Card-funded principal within a planned entry. Never a bank debit. */
+  creditCard?: 'cib' | 'hsbc';
   /** Whether this payment changed a bank balance; omitted for legacy payments without evidence. */
   bankDebitRecorded?: boolean;
   instapayFeeAmount?: number;

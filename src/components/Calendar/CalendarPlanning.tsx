@@ -138,7 +138,7 @@ export function CalendarJobs({actions}: {actions:JobCommands}) {
  </div>;
 }
 
-export function CalendarShortfalls({model,onEntry,onLoan}: {model:CalendarMoney;onEntry:(entry:CashEntry,presetActual?:number)=>void;onLoan:()=>void}) {
+export function CalendarShortfalls({model,onEntry,onLoan,forecastMonths=12}: {model:CalendarMoney;forecastMonths?:number;onEntry:(entry:CashEntry,presetActual?:number)=>void;onLoan:()=>void}) {
  const [selected,setSelected]=useState(0);
  const {actuals,entries,deleted}=useBudgetStore(useShallow(s=>({actuals:s.entryActuals,entries:s.entries,deleted:s.deletedForecasts})));
  const [payment,setPayment]=useState<{entry:CashEntry;remaining:number}|null>(null);
@@ -157,7 +157,7 @@ export function CalendarShortfalls({model,onEntry,onLoan}: {model:CalendarMoney;
     {supportsInlinePayment(entry)&&<Action onClick={()=>setPayment({entry,remaining})}>Mark paid</Action>}
     {entry.type==='income'&&(!entry.currency||entry.currency==='EGP')&&!entry.conversionType&&!entry.locked&&
      <Action onClick={()=>onEntry(entry,entry.amount)}>Mark received</Action>}</div>
-    {payment?.entry.id===entry.id&&<InlinePayment key={entry.id} entry={payment.entry} initialAmount={payment.remaining} onClose={()=>setPayment(null)}/>}
+    {payment?.entry.id===entry.id&&<InlinePayment key={entry.id} entry={payment.entry} initialAmount={payment.remaining} forecastMonths={forecastMonths} onClose={()=>setPayment(null)}/>}
    </div>)}
  </Sheet></div><aside className="cal-inspector"><Sheet kicker="RECOVERY DETAILS" title={period?shortDate(period.startDate):'No shortfall selected'}>
    {!period?<Empty>The forecast steps behind a shortfall will appear here.</Empty>:<><Fact label="Lowest balance" tone="out">{money(period.lowestBalance)}</Fact>{period.steps.map((s,i)=><Item key={i} label={s.category} sub={shortDate(s.date)} amount={money(s.balance)} tone={amountTone(s.balance)} onClick={s.entry?()=>onEntry(s.entry!):undefined}/>)}</>}

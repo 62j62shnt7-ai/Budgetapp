@@ -227,6 +227,53 @@ try{
   await t.close();
   console.log('Home partial payments: over-budget warning, real funding safeguards, record-only, reload, repeat, and undo verified.');
  }
+ {
+  const t=await setup(390); const {p,button,go,restore,snap}=t;
+  await restore({app:'budget-control',version:'2.0',data:{
+    accountBalances:{hsbc:{name:'QA HSBC',balance:11000,maturityDay:31},cib:{name:'QA CIB',balance:0,maturityDay:15}},
+    cashEntries:[
+     {id:'linked-card-plan',date:'2026-12-02',type:'expense',category:'Home',account:'hsbc',amount:15000},
+     {id:'linked-card-income',date:'2026-12-20',type:'income',category:'QA upcoming income',account:'hsbc',amount:20000}
+    ],
+    salaryPattern:[],salaryAnchorMonth:'2026-12',installments:[],creditDues:{},creditSettlementOverrides:{}
+  }});
+  const before=await snap();
+  assert.match(await p.locator('#fLineSafeToSpend').textContent(),/-4,000/);
+  await go('cashflow');
+  const add=button('Add partial payment for Home');
+  const form=p.getByRole('form',{name:'Payment for Home',exact:true});
+  await add.click();
+  await form.getByLabel('Payment amount (EGP)').fill('6000');
+  const comparison=form.getByRole('region',{name:'Compare payment options'});
+  await comparison.waitFor();
+  assert.match(await comparison.getByRole('button',{name:/QA HSBC cash/}).textContent(),/-4,000/);
+  assert.match(await comparison.getByRole('button',{name:/CIB Credit/}).textContent(),/2,000/);
+  assert.match(await comparison.getByRole('button',{name:/CIB Credit/}).textContent(),/Jan/);
+  await button('Cancel',form).click();await form.waitFor({state:'hidden'});
+  assert.deepEqual(await snap(),before,'Preview does not mutate persisted finances');
+  await add.click();await form.getByLabel('Payment amount (EGP)').fill('5000');
+  await form.getByLabel('Funding').selectOption('hsbc');
+  await button('Save payment',form).click();await form.waitFor({state:'hidden'});
+  await add.click();await form.getByLabel('Payment amount (EGP)').fill('6000');
+  await form.getByLabel('Funding').selectOption('card:cib');
+  assert.equal(await form.getByLabel('Include InstaPay fee').count(),0);
+  await button('Save payment',form).click();await form.waitFor({state:'hidden'});
+  await p.reload();
+  const after=await snap(), entry=after.cashEntries.find(e=>e.id==='linked-card-plan');
+  assert.equal(after.entryActuals[entry.id],11000);
+  assert.equal(after.accountBalances.hsbc.balance,6000);
+  assert.equal(after.cashEntries.filter(e=>e.category==='Home').length,1);
+  assert.equal(entry.draws[1].creditCard,'cib');
+  assert.equal(entry.draws[1].bankDebitRecorded,false);
+  await go('dashboard');
+  assert.match(await p.locator('#fLineSafeToSpend').textContent(),/2,000/);
+  await go('history');
+  await p.locator('#history .cal-ledger').getByRole('button',{name:/^Home/}).first().click();
+  await p.getByText('Payment breakdown',{exact:true}).click();
+  assert.match(await p.locator('.cal-inspector').textContent(),/CIB CREDIT/);
+  await t.close();
+  console.log('Linked card payment: signed shortfall, bank/card preview, cancel, mixed payment, reload and History passed.');
+ }
  for(const width of [320,390,430,768,1440]){
    const t=await setup(width),{p,button,go}=t;
    await t.restore(fixture);

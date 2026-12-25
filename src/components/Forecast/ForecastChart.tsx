@@ -30,6 +30,7 @@ interface SeriesPoint {
   simulatedBalance: number;
   isPostSim: boolean;
   safeToSpend: number;
+  safeToSpendDate?: string;
   net: number;
   isOpening?: boolean;
   isScenario?: boolean;
@@ -63,7 +64,8 @@ function DailyPointDetails({point,mode,startingCash,today,simAmount}:{point:Seri
         <div><dt>Net this month</dt><dd className={tone(point.net)}>{change(point.net)}</dd></div>
       </>}
       <div><dt>{point.isOpening?'Room to spend today':monthly?'Room to spend at month end':'Room to spend from here'}</dt>
-        <dd className={point.safeToSpend>0?'cal-in':''}>{preciseMoney(point.safeToSpend)}</dd></div>
+        <dd className={tone(point.safeToSpend)}>{preciseMoney(point.safeToSpend)}</dd></div>
+      {point.safeToSpend<0&&point.safeToSpendDate&&<div><dt>Shortfall on</dt><dd className="daily-forecast-negative">{DateUtils.formatDisplayDate(point.safeToSpendDate)}</dd></div>}
       {!point.isOpening&&<div><dt>Net from start</dt><dd className={tone(net)}>{change(net)}{percent}</dd></div>}
       {point.isPostSim&&<>
         {point.isScenario&&<div><dt>Test purchase amount</dt><dd className="daily-forecast-negative">{change(-simAmount)}</dd></div>}
@@ -277,29 +279,34 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
 
     // Backward pass for safeToSpend
     let minFromRight = Infinity;
+    let minimumDate: string | undefined;
     for (let i = list.length - 1; i >= 0; i--) {
       const b = list[i].balance;
-      if (b < minFromRight) minFromRight = b;
-      list[i].safeToSpend = Math.max(0, minFromRight);
+      if (b <= minFromRight) { minFromRight = b; minimumDate = list[i].date; }
+      list[i].safeToSpend = minFromRight;
+      list[i].safeToSpendDate = minimumDate;
     }
 
     if(daily&&mode==='monthly'){
       // Month-end snapshots can hide an intramonth shortfall. Use every later cash movement
       // for the room-to-spend readout, while keeping the plotted balances monthly.
-      let balance=totalCash;
       const chron=[...entries].filter(e=>e.date&&e.date<=cutoffDate)
         .sort((a,b)=>a.date.localeCompare(b.date)||(a.type===b.type?0:a.type==='income'?-1:1));
-      const dailyBalances=chron.map(entry=>{
-        balance=Math.round((balance+Number(entry.amount||0)*(entry.type==='income'?1:-1))*100)/100;
-        return {date:entry.date,balance};
-      });
+      const dailyBalances=chron.reduce<{date:string;balance:number}[]>((result,entry)=>{
+        const balance=Math.round(((result.at(-1)?.balance??totalCash)+Number(entry.amount||0)*(entry.type==='income'?1:-1))*100)/100;
+        result.push({date:entry.date,balance});return result;
+      },[]);
       let index=dailyBalances.length-1;
       let floor=Infinity;
+      let floorDate: string | undefined;
       for(let month=list.length-1;month>=0;month--){
         const point=list[month];
-        while(index>=0&&(point.isOpening||dailyBalances[index].date>point.date))
-          floor=Math.min(floor,dailyBalances[index--].balance);
-        point.safeToSpend=Math.max(0,Math.min(point.balance,floor));
+        while(index>=0&&(point.isOpening||dailyBalances[index].date>point.date)){
+          const candidate=dailyBalances[index--];
+          if(candidate.balance<=floor){floor=candidate.balance;floorDate=candidate.date;}
+        }
+        point.safeToSpend=Math.min(point.balance,floor);
+        point.safeToSpendDate=point.balance<=floor?point.date:floorDate;
       }
     }
 
@@ -848,8 +855,8 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
               </div>
               <div className="forecast-tooltip-row sub">
                 <span>Safe-to-Spend Today:</span>
-                <strong style={{ color: activePoint.safeToSpend > 0 ? '#10b981' : '#ef4444' }}>
-                  {formatMoney(activePoint.safeToSpend)}
+                <strong style={{ color: activePoint.safeToSpend > 0 ? '#10b981' : activePoint.safeToSpend < 0 ? '#ef4444' : 'var(--ink)' }}>
+                  {formatMoney(activePoint.safeToSpend)}{activePoint.safeToSpend<0&&activePoint.safeToSpendDate?' · short on '+DateUtils.formatDisplayDate(activePoint.safeToSpendDate):''}
                 </strong>
               </div>
               <div className="forecast-tooltip-row sub">
@@ -887,8 +894,8 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
               </div>
               <div className="forecast-tooltip-row sub" style={{ marginTop: '5px', borderTop: '1px dashed var(--line)', paddingTop: '4px' }}>
                 <span>Safe-to-Spend Here:</span>
-                <strong style={{ color: activePoint.safeToSpend > 0 ? '#10b981' : '#ef4444' }}>
-                  {formatMoney(activePoint.safeToSpend)}
+                <strong style={{ color: activePoint.safeToSpend > 0 ? '#10b981' : activePoint.safeToSpend < 0 ? '#ef4444' : 'var(--ink)' }}>
+                  {formatMoney(activePoint.safeToSpend)}{activePoint.safeToSpend<0&&activePoint.safeToSpendDate?' · short on '+DateUtils.formatDisplayDate(activePoint.safeToSpendDate):''}
                 </strong>
               </div>
               <div className="forecast-tooltip-row sub">
@@ -914,8 +921,8 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
               </div>
               {!daily&&<div className="forecast-tooltip-row sub">
                 <span>Safe-to-Spend Here:</span>
-                <strong style={{ color: activePoint.safeToSpend > 0 ? '#10b981' : '#ef4444' }}>
-                  {formatMoney(activePoint.safeToSpend)}
+                <strong style={{ color: activePoint.safeToSpend > 0 ? '#10b981' : activePoint.safeToSpend < 0 ? '#ef4444' : 'var(--ink)' }}>
+                  {formatMoney(activePoint.safeToSpend)}{activePoint.safeToSpend<0&&activePoint.safeToSpendDate?' · short on '+DateUtils.formatDisplayDate(activePoint.safeToSpendDate):''}
                 </strong>
               </div>}
               <div className="forecast-tooltip-row sub">

@@ -142,10 +142,7 @@ export const createAccountsSlice: SliceCreator<AccountsSlice> = (set, get) => ({
     if (generated) {
       return {
         ...generated,
-        amount: calculatedAmount,
-        calculatedAmount,
-        cardSpendTotal: cardExpenses.reduce((sum, entry) => sum + (actual(entry) > 0 ? actual(entry) : Number(entry.amount) || 0), 0),
-        cardExpenseCount: cardExpenses.length,
+        amount: generated.calculatedAmount ?? generated.amount,
       };
     }
 

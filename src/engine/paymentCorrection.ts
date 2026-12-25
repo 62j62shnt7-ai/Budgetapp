@@ -1,5 +1,5 @@
 import type { CashEntry, EntryDraw } from '../types';
-import { isCreditCardExpense, isCreditSettlementRow } from './creditCards';
+import { isCreditCardExpense, isCreditSettlementRow, linkedCardKey } from './creditCards';
 import { normalizeCurrencyCode } from './currency';
 import { calculateInstaPayFee, isValidInstaPayFeeConfig } from './instapayFees';
 import { isHomeExpense } from './homeAllocations';
@@ -15,6 +15,7 @@ export function canCorrectPartialPayment(entry: CashEntry, draw: EntryDraw): boo
 }
 
 export function paymentFunding(draw: EntryDraw) {
+  if (linkedCardKey(draw)) return 'record-only';
   if (draw.paymentMethod === 'instapay' || draw.instapayFeeAmount !== undefined || draw.bankDebitRecorded === true)
     return 'debited';
   if (draw.bankDebitRecorded === false || draw.account === 'none') return 'record-only';

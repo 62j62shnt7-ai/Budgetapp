@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { confirmStorageWrites, saveStorage } from '../../utils/storageAdapter';
 import { useBudgetStore } from '../../store/useBudgetStore';
 import { getEntryActualAmount, getEntryActualDate, getForecastCandidateEntries, isLoanInflow, isPartialTracked, getRemainingForecastAmount } from '../../engine/forecast';
-import { getCoveredCreditSettlementKeys, isCreditCardExpense, isCreditSettlementRow } from '../../engine/creditCards';
+import { getCoveredCreditSettlementKeys, isCreditCardExpense, isCreditSettlementRow, linkedCardKey } from '../../engine/creditCards';
 import { getEntryTags } from '../../engine/tags';
 import { buildHomeAllocations, getHomePaymentParts, homePaymentKey, indexHomeFunding, isHomeExpense, projectHomeActuals, summarizeHomeAllocations } from '../../engine/homeAllocations';
 import { activityNet, buildActivityReport } from '../../engine/activityReport';
@@ -78,8 +78,8 @@ function JournalCashSummary({period,count,totals}:{period?:string;count:number;t
  </section>;
 }
 
-export function CalendarLedger({model, posted, onEdit, onAdd, onPlan}:{
- model:CalendarMoney;posted:boolean;onEdit:(e:CashEntry)=>void;onAdd:()=>void;onPlan:()=>void;
+export function CalendarLedger({model, posted, onEdit, onAdd, onPlan, forecastMonths=12}:{
+ model:CalendarMoney;posted:boolean;forecastMonths?:number;onEdit:(e:CashEntry)=>void;onAdd:()=>void;onPlan:()=>void;
 }) {
  const {entries,archivedEntries,actuals,actualDates,deletedForecasts,pending,clearPending,admin,overrides} = useBudgetStore(useShallow(s=>({entries:s.entries,archivedEntries:s.archivedEntries,actuals:s.entryActuals,actualDates:s.entryActualDates,deletedForecasts:s.deletedForecasts,pending:s.pendingNavigation,clearPending:s.clearPendingNavigation,admin:s.historyAdminUnlocked,overrides:s.creditSettlementOverrides})));
  const [q,setQ]=useState(''),[month,setMonth]=useState(''),[category,setCategory]=useState(''),[account,setAccount]=useState(''),[tag,setTag]=useState(''),[type,setType]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[open,setOpen]=useState(false),[limit,setLimit]=useState(60),[highlight,setHighlight]=useState(''),[selected,setSelected]=useState(''),[localAdmin,setLocalAdmin]=useState(false),[groupBy,setGroupBy]=useState<'category'|'tag'>('category'),[analytics,setAnalytics]=useState(false);
@@ -133,7 +133,7 @@ export function CalendarLedger({model, posted, onEdit, onAdd, onPlan}:{
  const inDates=(d:string)=>(!month||d.startsWith(month))&&(!from||d>=from)&&(!to||d<=to);
  const inAccount=(a:string)=>!account||filterKey(a)===account;
  const inTag=(tags:string[])=>!tag||(tag==='__untagged__'?!tags.length:tags.some(t=>filterKey(t)===tag));
- const tagsFor=(e:CashEntry,draw?:EntryDraw)=>[...getEntryTags(draw?{...e,draws:undefined}:e),...(draw?.tag??'').split(',').map(t=>t.trim()).filter(Boolean),...(isCreditCardExpense(e)?['Credit swipes']:e.isCreditSettlement||e.id.startsWith('credit-settlement-')?['Credit settlement']:[])];
+ const tagsFor=(e:CashEntry,draw?:EntryDraw)=>[...getEntryTags(draw?{...e,draws:undefined}:e),...(draw?.tag??'').split(',').map(t=>t.trim()).filter(Boolean),...(isCreditCardExpense(e)||(draw&&linkedCardKey(draw))?['Credit swipes']:e.isCreditSettlement||e.id.startsWith('credit-settlement-')?['Credit settlement']:[])];
  const drawDate=(e:CashEntry,d:EntryDraw)=>d.date||getEntryActualDate(e,actualDates);
  const drawMatch=(e:CashEntry,d:EntryDraw)=>inDates(drawDate(e,d))&&inAccount(d.account||e.account)&&inTag(tagsFor(e,d));
  const actualFor=(e:CashEntry)=>{
@@ -248,16 +248,22 @@ export function CalendarLedger({model, posted, onEdit, onAdd, onPlan}:{
   if(posted)t.fee+=e.draws?.filter(d=>drawMatch(e,d)).reduce((sum,d)=>sum+(Number(d.instapayFeeAmount)||0),0)??0;
   if(isCreditCardExpense(e))t.card+=value;
   else if(isSettlement(e))t.repayment+=value;
-  else t[e.type]+=value;
+  else if(posted&&e.type==='expense'&&e.draws?.length){
+   const card=e.draws.filter(d=>drawMatch(e,d)&&linkedCardKey(d)).reduce((sum,d)=>sum+d.amount,0);
+   t.card+=card;t.expense+=value-card;
+  }else t[e.type]+=value;
   return t;
  },{income:0,expense:0,card:0,repayment:0,fee:0});
  const groups=new Map<string,number>();
  const addGroup=(label:string,value:number)=>{const name=label.trim()||'Untagged';groups.set(name,Math.round(((groups.get(name)??0)+value)*100)/100);};
  if(posted)for(const entry of results){
   if(entry.type!=='expense'||entry.conversionType==='fx-sale'||(totals.expense+totals.repayment>0&&isCreditCardExpense(entry)))continue;
-  const amount=actualFor(entry);
+  const cashGroups=totals.expense+totals.repayment>0;
+  const filteredDraws=entry.draws?.filter(d=>drawMatch(entry,d))??[];
+  const cardPrincipal=cashGroups?filteredDraws.filter(d=>linkedCardKey(d)).reduce((sum,d)=>sum+d.amount,0):0;
+  const amount=actualFor(entry)-cardPrincipal;
   if(groupBy==='category'||!entry.draws?.length){addGroup(groupBy==='category'?entry.category:entry.tag||entry.subcategory||'',amount);continue;}
-  const draws=entry.draws.filter(d=>drawMatch(entry,d));
+  const draws=filteredDraws.filter(d=>!cashGroups||!linkedCardKey(d));
   const gross=draws.reduce((sum,d)=>sum+d.amount,0);
   let allocated=0;
   for(const [i,d] of draws.entries()){
@@ -300,7 +306,7 @@ export function CalendarLedger({model, posted, onEdit, onAdd, onPlan}:{
       {!posted&&(entries.some(row=>row.id===source.id)||/^(credit-settlement|installment)-/.test(source.id))&&supportsInlinePayment(source)&&(isHomeExpense(source)||source.amount>getEntryActualAmount(source,actuals))&&
        <button className="cal-button cal-inline-pay-button" type="button" aria-label={'Add partial payment for '+source.category}
         aria-expanded={payment?.row.id===e.id} onClick={()=>setPayment({entry:source,row:e})}>+ Payment</button>}
-      {payment?.row.id===e.id&&<InlinePayment key={source.id} entry={payment.entry} onClose={()=>setPayment(null)}/>}
+      {payment?.row.id===e.id&&<InlinePayment key={source.id} entry={payment.entry} forecastMonths={forecastMonths} onClose={()=>setPayment(null)}/>}
     </li>;})}</ol>
     {limit<results.length&&<Action onClick={()=>setLimit(l=>l+60)}>Show more entries</Action>}</>}
   </Sheet>
@@ -344,7 +350,7 @@ export function CalendarLedger({model, posted, onEdit, onAdd, onPlan}:{
         <summary>Payment breakdown</summary>
         {posted && !admin && original.draws?.some(draw=>canCorrectPartialPayment(original,draw)) && <p className="cal-note">Enable Admin actions below to edit a partial payment.</p>}
         {original.draws?.map((d,i)=><div key={d.id??i} className="cal-transfer-line">
-          <Item label={shortDate(drawDate(original,d))} sub={[displayAccountName(d.account),d.tag,d.note,d.instapayFeeAmount?`Fee ${money(d.instapayFeeAmount)}`:''].filter(Boolean).join(' · ')} amount={money(d.amount)}/>
+          <Item label={shortDate(drawDate(original,d))} sub={[displayAccountName(d.account),d.tag,d.note,d.instapayFeeAmount?`Fee ${money(d.instapayFeeAmount)}`:'',linkedCardKey(d)?'Card purchase · no bank debit':''].filter(Boolean).join(' · ')} amount={money(d.amount)}/>
           {posted&&admin&&canCorrectPartialPayment(original,d)&&<button type="button" className="cal-button"
             aria-label={'Edit payment '+(i+1)+' on '+shortDate(drawDate(original,d))} onClick={()=>setHistoryPayment({entry:original,draw:d,index:i})}>Edit</button>}
         </div>)}

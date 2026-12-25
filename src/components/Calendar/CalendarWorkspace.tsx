@@ -114,13 +114,13 @@ export function CalendarWorkspace(props:Props) {
   switch(tab){
   case 'dashboard':return <CalendarRunway model={money} months={months} setMonths={setMonths} onEntry={edit} onAdd={()=>props.onNew('expense')} onCards={()=>go('cards')} onTransfer={transfer} onImport={props.onData} onAccounts={()=>go('accounts')} onAssets={id=>id?useBudgetStore.getState().navigateTo('storage',{highlightId:id}):void go('storage')} onRisk={()=>go('deficits')} onPlan={()=>go('cashflow')} onCategory={category=>useBudgetStore.getState().navigateTo('cashflow',{category})} onActivityList={()=>go('history')} onActivity={row=>{useBudgetStore.getState().navigateTo('history',{highlightId:row.id});window.scrollTo(0,0);}} editor={props.editor}/>;
   case 'cashflow':return <section className="cal-stack"><div className="cal-segments" role="group" aria-label="Cash flow view"><button type="button" aria-pressed={!plan} onClick={()=>setPlan(false)}>Scheduled ledger</button><button type="button" aria-pressed={plan} onClick={()=>setPlan(true)}>Salary &amp; installments</button></div>
-    {plan?<CalendarPlan onInstallment={props.onInstallment}/>:<CalendarLedger model={money} posted={false} onEdit={edit} onAdd={()=>props.onNew('expense')} onPlan={()=>setPlan(true)}/>}</section>;
+    {plan?<CalendarPlan onInstallment={props.onInstallment}/>:<CalendarLedger model={money} forecastMonths={months} posted={false} onEdit={edit} onAdd={()=>props.onNew('expense')} onPlan={()=>setPlan(true)}/>}</section>;
   case 'history':return <CalendarLedger key="journal" model={money} posted onEdit={edit} onAdd={()=>props.onNew('expense')} onPlan={()=>go('cashflow')}/>;
   case 'cards':return <CalendarCards model={money} onEntry={edit} onTransfer={transfer} primaryCard={props.preferences.primaryCard}/>;
   case 'accounts':return <CalendarAccounts onTransfer={props.onTransfer} onSetup={props.onSetup} preferences={props.preferences}/>;
   case 'storage':return <CalendarAssets onAdd={props.onAsset}/>;
   case 'jobs':return <CalendarJobs actions={props.jobs}/>;
-  case 'deficits':return <CalendarShortfalls model={money} onEntry={edit} onLoan={props.onLoan}/>;
+  case 'deficits':return <CalendarShortfalls model={money} forecastMonths={months} onEntry={edit} onLoan={props.onLoan}/>;
   case 'rates':return <CalendarRates onEdit={props.onRate}/>;
   case 'tools':return <div className="cal-split">
     <Sheet kicker="DATA" title="Backup and sync">

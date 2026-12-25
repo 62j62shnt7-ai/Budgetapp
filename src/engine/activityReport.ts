@@ -1,5 +1,5 @@
 import type { CashEntry } from '../types';
-import { isCreditCardExpense, isCreditSettlementRow } from './creditCards';
+import { isCreditCardExpense, isCreditSettlementRow, linkedCardKey } from './creditCards';
 import { getEntryActualAmount, getEntryActualDate, isLoanInflow } from './forecast';
 import { buildHomeAllocations } from './homeAllocations';
 
@@ -15,11 +15,11 @@ export function buildActivityReport(rows:CashEntry[],actuals:Record<string,numbe
   if(e.conversionType==='fx-sale'||isLoanInflow(e))continue;
   const bin=e.type==='income'?'income':isCreditCardExpense(e)?'card':isCreditSettlementRow(e)?'repayment':'expense';
   const date=getEntryActualDate(e,dates);
-  const parts=e.draws?.length?e.draws:[{date,amount:getEntryActualAmount(e,actuals),instapayFeeAmount:0}];
+  const parts=e.draws?.length?e.draws:[{date,amount:getEntryActualAmount(e,actuals),instapayFeeAmount:0,creditCard:undefined}];
   for(const d of parts){
    const month=(d.date||date).slice(0,7);
    if(!/^\d{4}-\d{2}$/.test(month)||!(d.amount>0||Number(d.instapayFeeAmount)>0))continue;
-   const t=bucket(month);t[bin]=round(t[bin]+Number(d.amount||0));t.fee=round(t.fee+Number(d.instapayFeeAmount||0));
+   const t=bucket(month);const partBin=bin==='expense'&&linkedCardKey(d)?'card':bin;t[partBin]=round(t[partBin]+Number(d.amount||0));t.fee=round(t.fee+Number(d.instapayFeeAmount||0));
   }
   for(const a of allocations.get(e.id)??[]){const t=bucket(a.month);t.expense=round(t.expense-a.total);}
  }

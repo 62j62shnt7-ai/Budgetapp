@@ -2,7 +2,7 @@
 // Credit Card Settlement & Cycle Calculation Engine
 // ==========================================================================
 import { DateUtils } from './dateUtils';
-import type { CashEntry, CreditSettlementOverride } from '../types';
+import type { CashEntry, CreditSettlementOverride, EntryDraw } from '../types';
 
 export function calculateCreditSettlementDate(dateStr: string, creditType?: string, today?: string): string {
   const safeDate = dateStr || today || DateUtils.todayString();
@@ -134,6 +134,21 @@ export function isCardExpenseForAccount(entry: CashEntry, accountKey: string): b
   return false;
 }
 
+/** A linked draw is an individual swipe, not an independent expense row. */
+export function linkedCardKey(draw: Pick<EntryDraw, 'creditCard'>): 'cib' | 'hsbc' | undefined {
+  return draw.creditCard === 'cib' || draw.creditCard === 'hsbc' ? draw.creditCard : undefined;
+}
+
+export function getLinkedCardPurchases(entry: CashEntry) {
+  if (entry.type !== 'expense' || isCreditCardExpense(entry) || isCreditSettlementRow(entry)) return [];
+  return (entry.draws ?? []).flatMap(draw => {
+    const card = linkedCardKey(draw);
+    if (!card || !(draw.amount > 0) || !draw.date) return [];
+    return [{ card, amount: draw.amount, date: draw.date,
+      month: DateUtils.getMonthKey(calculateCreditSettlementDate(draw.date, card)) }];
+  });
+}
+
 export function getCreditSettlementDate(
   entry: CashEntry,
   creditSettlementOverrides?: Record<string, { amount?: number; date?: string; note?: string }>,
@@ -233,6 +248,8 @@ export function buildCreditDueEntries(params: {
       }
     });
 
+    const linkedPurchases = allExpenses.flatMap(getLinkedCardPurchases).filter(p => p.card === accountKey);
+    linkedPurchases.forEach(p => settlementMonths.add(p.month));
     allExpenses.forEach((entry) => {
       if (isCardExpenseForAccount(entry, accountKey)) {
         const sMonth = getCreditSettlementMonth(entry, undefined, entryActualDates);
@@ -271,10 +288,11 @@ export function buildCreditDueEntries(params: {
           isCardExpenseForAccount(entry, accountKey) &&
           getCreditSettlementMonth(entry, undefined, entryActualDates) === monthKey
       );
+      const linkedForMonth = linkedPurchases.filter(p => p.month === monthKey);
       const cardSpendTotal = cardExpenses.reduce((sum, e) => {
         const act = getActual(e);
         return sum + (act > 0 ? act : Number(e.amount || 0));
-      }, 0);
+      }, linkedForMonth.reduce((sum, p) => Math.round((sum + p.amount) * 100) / 100, 0));
 
       const settlementId = `credit-settlement-${accountKey}-${monthKey}`;
       const lumpActual = manualLumpEntries.reduce((sum, e) => sum + getActual(e), 0);
@@ -329,7 +347,7 @@ export function buildCreditDueEntries(params: {
         statementNote: override?.note,
         actualAmount: actualPaid,
         cardSpendTotal,
-        cardExpenseCount: cardExpenses.length,
+        cardExpenseCount: cardExpenses.length + linkedForMonth.length,
         source: 'recurring credit',
         tag: (override?.tag && !['credit', 'credit card'].includes(override.tag.trim().toLowerCase()))
           ? override.tag
@@ -411,6 +429,10 @@ export function computeSettlementUncovered(
 ): Map<string, number> {
   const pool = new Map<string, number>();
   entries.forEach((e) => {
+    for (const p of getLinkedCardPurchases(e)) {
+      const key = `${p.card}|${p.month}`;
+      pool.set(key, Math.round(((pool.get(key) || 0) + p.amount) * 100) / 100);
+    }
     if (!isCreditCardExpense(e)) return;
     const month = getCreditSettlementMonth(e, creditSettlementOverrides, entryActualDates);
     const key = `${getCreditAccountKey(e)}|${month}`;

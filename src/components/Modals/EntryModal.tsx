@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { inferTag, useBudgetStore } from '../../store/useBudgetStore';
 import { calculateCreditSettlementDate, getCreditCycleHint, isCreditCardExpense, isCreditSettlementRow } from '../../engine/creditCards';
+import { hasLinkedCardPayments } from '../../engine/entryPayments';
 import { normalizeCurrencyCode, getCurrencyRateOr, formatNativeCurrency, getAccountNativeCurrency, convertAmountBetweenCurrencies } from '../../engine/currency';
 import { DateUtils, formatMoney } from '../../engine/dateUtils';
 import { getEntryActualAmount, getEntryActualDate, isLoanInflow, findLinkedLoanRepayment, calculateLoanRepaymentScale } from '../../engine/forecast';
@@ -461,8 +462,9 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     ? creditSettlementDate || calculateCreditSettlementDate(date, creditType.includes('cib') ? 'cib' : 'hsbc')
     : '';
 
+  const linkedCardPayment = hasLinkedCardPayments(activeEntry);
   const previousActual = activeEntry ? getEntryActualAmount(activeEntry, entryActuals) : 0;
-  const canCorrectFunding = allowFundingCorrection && activeEntry?.type === 'expense' &&
+  const canCorrectFunding = !linkedCardPayment && allowFundingCorrection && activeEntry?.type === 'expense' &&
     previousActual > 0 && (activeEntry.currency ?? 'EGP') === 'EGP' &&
     !activeEntry.locked && !activeEntry.conversionType && !activeEntry.storageAssetId &&
     !isCreditCardExpense(activeEntry) && !isCreditSettlementRow(activeEntry) &&
@@ -480,7 +482,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     return DateUtils.formatDateObj(occurrence);
   };
   const homePaymentDate = DateUtils.todayString();
-  const supportsHomePayment = allowHomePayment && type === 'expense' && currency === 'EGP' &&
+  const supportsHomePayment = !linkedCardPayment && allowHomePayment && type === 'expense' && currency === 'EGP' &&
     !isSettlement && !isCardExpense && category.trim().toLowerCase() !== 'home' &&
     !activeEntry?.locked && !activeEntry?.conversionType && !activeEntry?.excludeFromForecast &&
     !isCreditCardExpense({ type, category, account, creditType, date, amount: egpEquivalent, id: activeEntry?.id ?? '' });
@@ -554,6 +556,10 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     e.preventDefault();
     if (savingEdit.current || editSave !== 'idle' || !numericAmount || numericAmount <= 0 || !validateHomePayment()) return;
 
+    if(linkedCardPayment && ((resolvedActual??0)!==previousActual || type!=='expense' || currency!=='EGP'
+      || isSettlement || isCreditCardExpense({type,category,account,creditType,tag,date,amount:egpEquivalent,id:activeEntry?.id??''}))) {
+      showAppNotice('Use Plan → Payment or Activity → Payment breakdown to change linked card payments. Keep this entry as a regular EGP expense.','warning');return;
+    }
     const shouldPromptDeduct = Boolean(onDeductPrompt) && !isCardExpense;
 
     const normalizedCategory = category.trim() || (isCreditDue
@@ -913,6 +919,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                           ? `${formatNativeCurrency(nativeDrawQty, activeEntry.currency)} (≈ ${formatMoney(d.amount)})`
                           : formatMoney(d.amount)}
                       </strong>{' '}
+                      {d.creditCard ? ` · ${d.creditCard.toUpperCase()} Credit` : ''}
                       {d.tag ? ` #${d.tag}` : ''}
                       {d.note ? ` (${d.note})` : ''}
                     </span>
@@ -1209,12 +1216,14 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                 min="0"
                 placeholder={currency !== 'EGP' ? '0.00 if not paid yet' : '0 if not paid yet'}
                 value={actualAmount}
+                readOnly={linkedCardPayment}
                 onChange={(e) => {
                   setActualAmount(e.target.value);
                   setHomePaymentError('');
                 }}
               />
             </label>
+            {linkedCardPayment&&<p className="cal-note">Card-funded payments are linked to this entry. Use Plan → Payment to add another payment, or Activity → Payment breakdown to edit the amount or date.</p>}
             {supportsHomePayment && (
               <div className="entry-field entry-option-card">
                 <label className="check-row">

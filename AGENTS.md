@@ -34,6 +34,8 @@ src/
 │   ├── currency.ts           # Currency/gold rates, conversion, asset valuation, live fetch
 │   ├── dateUtils.ts          # Date parsing, formatting, addMonths, daysBetween, money formatters
 │   ├── forecast.ts           # Forecast, deficit detection, spend simulation, actual-amount resolution
+│   ├── forecastInputs.ts     # Shared pure forecast candidate assembly for previews and live UI
+│   ├── entryPayments.ts     # Linked credit-card draws and non-mutating funding previews
 │   ├── healthScore.ts        # Financial health score + settled-month analysis + smart insights
 │   ├── homeAllocations.ts   # Net Home actuals by payment month using confirmed allocations
 │   ├── jobs.ts               # Job invoicing math, job currency formatting

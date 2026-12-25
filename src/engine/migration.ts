@@ -91,6 +91,17 @@ function normalizeImportedDraws(raw: unknown, fallbackDate: unknown): EntryDraw[
     const draw = { ...source, amount } as unknown as EntryDraw;
     const date = source.date || fallbackDate;
     if (typeof date === 'string' && date) draw.date = date.slice(0, 10);
+    if (draw.creditCard === 'cib' || draw.creditCard === 'hsbc') {
+      draw.account = draw.creditCard === 'cib' ? 'CIB Credit' : 'HSBC Credit';
+      draw.bankDebitRecorded = false;
+      delete draw.paidFromHome;
+      delete draw.instapayFeeAmount;
+      delete draw.instapayFeeBaseAmount;
+      delete draw.instapayFeeRule;
+      delete draw.paymentMethod;
+      return draw;
+    }
+    delete draw.creditCard;
     const fee = parseMoneyValue(source.instapayFeeAmount);
     if (fee === undefined || fee < 0) {
       delete draw.instapayFeeAmount;

@@ -19,6 +19,14 @@ Budget Control is a local-first personal budget and liquidity forecasting app. D
 
 On phones, the main tabs and quick expense action sit at the bottom. Use the top-bar **Refresh app** button to reload or apply a waiting update without clearing saved budget data or the offline cache. Account, category and tag filters ignore capitalization. Undo/Redo counters and the Drive status are available in the workspace header. Values marked as projections are not recorded transactions.
 
+### Pay a planned entry by credit card
+
+In **Plan**, open **+ Payment** on an eligible EGP expense. Enter the amount and payment date, then select a bank account, **CIB Credit**, or **HSBC Credit**. The comparison shows the signed minimum cash balance over your dashboard's forecast horizon, the projected card statement due date, and any funding shortfall. A preview never changes saved data.
+
+A card-funded payment consumes only the paid part of the original plan and increases the matching card statement based on the purchase date. It does not reduce bank cash or create a duplicate expense. The card's cash outflow occurs at settlement; mixed bank and card payments stay in one entry's **Payment breakdown**. The Home target remains a soft limit; card-funded Home payments are not cash available for other Home allocations. Card limits, merchant eligibility and repayment terms must still be checked separately. A fixed, closed or dismissed statement must be reviewed before adding a linked charge; the app will not silently overwrite it.
+
+**Safe to Spend / Room to spend** displays the signed lowest projected cash balance, including negative shortfalls, with the date. Card funding can shift a cash shortfall later rather than resolve it. Account-specific transfer warnings remain separate.
+
 ### Correct a partial payment
 
 In **Activity (History)**, select the posted entry, turn on **Admin actions**, then open **Payment breakdown** and choose **Edit** next to the payment. Change its amount or date without replacing the other payments. Budget updates the recorded total and adjusts the original bank balance by only the difference when the original debit is known. For older payments, confirm the original funding before changing the amount. Date corrections don’t move cash. Use **Undo** to reverse the edit. Card settlements, foreign currency, Home-funded payments and other linked workflows keep their existing controls.

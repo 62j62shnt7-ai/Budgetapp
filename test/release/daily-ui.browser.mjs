@@ -66,9 +66,22 @@ try {
    await p.getByRole('heading',{name:'Coming due',exact:true}).waitFor();
    await p.locator('.daily-recent').getByRole('button',{name:/QA utilities/}).waitFor();
    const metricsNow=await headline(p);
+   // The signed shortfall is the actual lowest cash value (not the old zero-clamped room).
+   const signedLow=Number(metricsNow[3].replaceAll(',',''));
+   assert.equal(Number(metricsNow[0].replaceAll(',','')),signedLow<0?signedLow:Math.round(signedLow));
+   if(signedLow<0){
+     assert.ok(await p.locator('.daily-balance-shortfall').count());
+     assert.match(await p.locator('.daily-balance-note').textContent(),/Projected shortfall on/);
+   }
+   // Signed room intentionally differs from the baseline.
+   metricsNow[0]=head[0];
    // Older summary rounded these three amounts to whole pounds; the new cards retain cents.
-   for(const i of [3,4,5])metricsNow[i]=new Intl.NumberFormat('en-US').format(Math.round(Number(metricsNow[i].replaceAll(',',''))));
-   assert.deepEqual(metricsNow,head);
+   const comparableHead=[...head];
+   for(const i of [3,4,5]){
+     const format=v=>new Intl.NumberFormat('en-US').format(Math.round(Number(v.replaceAll(',',''))));
+     metricsNow[i]=format(metricsNow[i]);comparableHead[i]=format(head[i]);
+   }
+   assert.deepEqual(metricsNow,comparableHead);
    const chart=p.getByRole('img',{name:'Projected cash balance'});
    await p.waitForFunction(()=>{const s=document.querySelector('.daily-forecast-widget svg');return Math.abs(s.viewBox.baseVal.width-s.getBoundingClientRect().width)<2;});
    const summary=p.locator('.daily-forecast-kpis .cal-fact');
@@ -111,7 +124,8 @@ try {
    if(width===390){
     await monthly.press('Home');await monthly.press('ArrowRight');
     assert.ok(Number(await readout.getAttribute('data-selected-balance'))>0);
-    assert.equal(await readout.locator('dl>div').filter({hasText:'Room to spend at month end'}).locator('dd').textContent(),'0 EGP','later intramonth deficit is not hidden by positive month-end balances');
+    assert.ok(parseMoney(await readout.locator('dl>div').filter({hasText:'Room to spend at month end'}).locator('dd').textContent())<0,'later intramonth deficit is shown as a signed shortfall despite positive month-end balances');
+    await readout.getByText('Shortfall on',{exact:true}).waitFor();
    }
    await monthly.press('End');
    await readout.getByText('Closing balance',{exact:true}).waitFor();
@@ -219,7 +233,8 @@ try {
     await go('dashboard');
     assert.equal(await p.locator('html').getAttribute('data-accent'),accent);
     const current=await colors();
-    assert.ok(current.every((c,i)=>c!==defaultColors[i]),accent+' changes card, action and line');
+    assert.equal(current[0],defaultColors[0],'A negative Safe to Spend card keeps its warning color');
+    assert.ok(current.slice(1).every((c,i)=>c!==defaultColors[i+1]),accent+' changes action and line');
    }
    if(width===390){
     const purple=await colors();

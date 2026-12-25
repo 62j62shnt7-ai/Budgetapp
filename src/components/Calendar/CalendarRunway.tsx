@@ -103,7 +103,7 @@ export function CalendarRunway({model,months,setMonths,onEntry,onAdd,onCards,onT
       <Fact label="Starting cash"><span id="fLineStartCash" data-finance-tone={model.totalCash<0?'out':undefined}>{money(model.totalCash)}</span><small>Today</small></Fact>
       <Fact label="Ending cash"><span id="fLineEndCash" className={end<0?'daily-forecast-negative':''}>{money(end)}</span><small>{shortDate(model.horizonEnd)}</small></Fact>
       <Fact label="Lowest balance"><span id="fLineLowestPoint" className={model.low.balance<0?'daily-forecast-negative':''}>{money(model.low.balance)}</span><small>{model.low.date?shortDate(model.low.date):'Today'}</small></Fact>
-      <Fact label="Room to spend"><span data-finance-tone={amountTone(model.low.balance)}>{money(Math.max(0,model.low.balance))}</span><small>{model.low.balance<0?'Forecast drops below zero':'Based on the lowest balance'}</small></Fact>
+      <Fact label="Room to spend"><span data-finance-tone={amountTone(model.low.balance)}>{money(model.low.balance)}</span><small>{model.low.balance<0?'Shortfall on '+(model.low.date?shortDate(model.low.date):'today'):'Based on the lowest balance'}</small></Fact>
       <Fact label="Upcoming entries"><span id="fLineEntryCount">{model.rows.length} Entries</span><small data-finance-tone={amountTone(end-model.totalCash)}>{end>=model.totalCash?'+':''}{money(end-model.totalCash)} net change</small></Fact>
     </div>
     <ForecastChart key={mode+'-'+months} variant="daily" entries={model.cashRows} totalCash={model.totalCash} rangeMonths={months}

@@ -13,6 +13,7 @@ import { inferTag } from '../../engine/tags';
 import { getEntryActualAmount, isOngoingEntry, isLoanInflow } from '../../engine/forecast';
 import { calculateJobFinancials } from '../../engine/jobs';
 import { calculateInstaPayFee } from '../../engine/instapayFees';
+import { buildEntryPayment, cardPaymentConflict, supportsCardFunding } from '../../engine/entryPayments';
 import { correctPartialPayment, paymentCents } from '../../engine/paymentCorrection';
 import { getHomePlanAmount, isHomeExpense } from '../../engine/homeAllocations';
 import {
@@ -20,6 +21,7 @@ import {
   isCreditSettlementRow,
   isCreditCardExpense,
   getCreditSettlementMonth,
+  linkedCardKey,
 } from '../../engine/creditCards';
 import { buildSalaryEntries, identifyLegacySalaryOrigin, salaryForecastOrigin } from '../../engine/salaryAndInstallments';
 import { getCurrencyRateOr } from '../../engine/currency';
@@ -41,7 +43,7 @@ import {
 import type { SliceCreator, EntriesSlice } from './types';
 
 const drawBankDeduction = (draw: EntryDraw): number =>
-  draw.bankDebitRecorded === false ? 0 :
+  linkedCardKey(draw) || draw.bankDebitRecorded === false ? 0 :
     Math.round(((Number(draw.amount) || 0) + (Number(draw.instapayFeeAmount) || 0)) * 100) / 100;
 
 const reduceDrawPrincipal = (draw: EntryDraw, amount: number): EntryDraw => {
@@ -563,6 +565,19 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
     });
   },
 
+  recordFundedEntryPayment: (source, amount, date, funding, flexibleHome) => {
+    const state = get();
+    const saved = state.entries.find(e=>e.id===source.id);
+    if ((saved && saved!==source) || (!saved&&!source.id.startsWith('installment-')) ||
+      !supportsCardFunding(saved??source)) throw new Error('This entry changed or is not eligible. Reopen the payment form.');
+    const result = buildEntryPayment(state, source, amount, date, funding, DateUtils.todayString(),
+      flexibleHome && isHomeExpense(saved??source), state.instapayFeeConfig, 'draw-'+Date.now()+'-'+Math.random().toString(36).slice(2,9));
+    state.runTransaction('Record payment: '+source.category,()=>{
+      state.updateEntry(source.id,result.updated);
+      if (funding.kind==='bank') state.updateAccountBalance(funding.account,result.next.accounts[funding.account].balance);
+    });
+  },
+
   recordActual: (entryId, amount, date, drawMeta) => {
     const entry = get().entries.find((e) => e.id === entryId) || get().archivedEntries.find((e) => e.id === entryId);
     const label = `Record Actual: ${entry?.category || 'Entry'}`;
@@ -702,7 +717,7 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
         }
 
         // If draws has <= 1 item and is not a loan facility or split entry, strip the redundant draws array
-        const hasPaymentDetails = draws.some((draw) => draw.paymentMethod === 'instapay' || draw.instapayFeeAmount !== undefined || draw.paidFromHome);
+        const hasPaymentDetails = draws.some((draw) => linkedCardKey(draw) || draw.paymentMethod === 'instapay' || draw.instapayFeeAmount !== undefined || draw.paidFromHome);
         if (draws.length <= 1 && !isLoan && !isSplit && !entry.keepOngoing && !hasPaymentDetails) {
           draws = [];
         }
@@ -779,7 +794,7 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
             }
           }
 
-          const hasPaymentDetails = draws.some((draw) => draw.paymentMethod === 'instapay' || draw.instapayFeeAmount !== undefined || draw.paidFromHome);
+          const hasPaymentDetails = draws.some((draw) => linkedCardKey(draw) || draw.paymentMethod === 'instapay' || draw.instapayFeeAmount !== undefined || draw.paidFromHome);
           if (draws.length <= 1 && !isLoan && !isSplit && !entry.keepOngoing && !hasPaymentDetails) {
             draws = [];
           }
@@ -1289,6 +1304,11 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
     const result = correctPartialPayment(entry, index, getEntryActualAmount(entry, state.entryActuals),
       amount, date, DateUtils.todayString(), originalFunding);
     if (!result.changed) return;
+    const card = linkedCardKey(expected);
+    if(card) {
+      const conflict=cardPaymentConflict(state,card,expected.date)||cardPaymentConflict(state,card,date);
+      if(conflict)throw new Error(conflict);
+    }
     const account = result.accountKey ? state.accounts[result.accountKey] : undefined;
     if (result.debitDelta && (!account || !Number.isFinite(Number(account.balance))))
       throw new Error('The original bank account is unavailable. You can still correct the date.');
@@ -1383,6 +1403,8 @@ export const createEntriesSlice: SliceCreator<EntriesSlice> = (set, get) => ({
           actualAmount: totalAmount > 0 ? totalAmount : undefined,
           actualDate: totalAmount > 0 ? lastDate : undefined,
           draws: newDraws,
+          ...(entry.draws?.some(linkedCardKey) && !isHomeExpense(entry) && totalAmount<entry.amount
+            ? {isClosed:false,keepOngoing:true}:{}),
         };
         if (isArchived) {
           const updatedArchived = [...get().archivedEntries];

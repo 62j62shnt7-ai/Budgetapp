@@ -1,3 +1,4 @@
+import type { EntryPaymentFunding } from '../../engine/entryPayments';
 import type { StateCreator } from 'zustand';
 import type {
   AccountBalance,
@@ -89,6 +90,7 @@ export interface EntriesSlice {
       adjustCreditOverride?: boolean;
     }
   ) => void;
+  recordFundedEntryPayment: (entry:CashEntry, amount:number, date:string, funding:EntryPaymentFunding, flexibleHome:boolean) => void;
   recordActual: (
     entryId: string,
     amount: number,

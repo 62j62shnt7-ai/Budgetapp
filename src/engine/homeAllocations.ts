@@ -1,5 +1,5 @@
 import type { CashEntry, EntryDraw, InstaPayFeeConfig } from '../types';
-import { isCreditCardExpense, isCreditSettlementRow } from './creditCards';
+import { isCreditCardExpense, isCreditSettlementRow, linkedCardKey } from './creditCards';
 import { DateUtils } from './dateUtils';
 import { getEntryActualAmount } from './forecast';
 import { calculateInstaPayFee } from './instapayFees';
@@ -77,6 +77,7 @@ function getPaymentParts(
       account: draw.account || entry.account,
       storageAssetId: draw.storageAssetId,
       drawIndex,
+      creditCard: linkedCardKey(draw),
     }));
   }
   return [{
@@ -85,6 +86,7 @@ function getPaymentParts(
     requested: principal(entry.paidFromHome),
     account: entry.account,
     storageAssetId: entry.storageAssetId,
+    creditCard: undefined,
   }];
 }
 
@@ -144,7 +146,7 @@ export function buildHomeAllocations(
       const months = new Map<string, number>();
       for (const part of getPaymentParts(entry, actuals, dates)) {
         const month = DateUtils.getMonthKey(part.date);
-        if (month && part.amount > 0) months.set(month, round((months.get(month) ?? 0) + part.amount));
+        if (month && part.amount > 0 && !part.creditCard) months.set(month, round((months.get(month) ?? 0) + part.amount));
       }
       for (const [month, capacity] of months) {
         const monthTargets = targets.get(month) ?? [];

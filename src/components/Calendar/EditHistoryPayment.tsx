@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { CashEntry, EntryDraw } from '../../types';
+import { linkedCardKey } from '../../engine/creditCards';
 import { DateUtils } from '../../engine/dateUtils';
 import { getEntryActualDate } from '../../engine/forecast';
 import { paymentCents, paymentFunding } from '../../engine/paymentCorrection';
@@ -70,7 +71,7 @@ export function EditHistoryPayment({ target: { entry, draw, index }, onClose }: 
       </fieldset>
       <p className="cal-note">{funding === 'debited'
         ? 'Changing the amount adjusts the original bank account by only the difference, including the original fee rule where applicable.'
-        : funding === 'record-only' ? 'Record-only payment. Your bank balances will not change.'
+        : funding === 'record-only' ? linkedCardKey(draw) ? 'Card payment: the purchase and statement forecast will update; no bank balance changes.' : 'Record-only payment. Your bank balances will not change.'
           : 'Budget did not track the original debit for this payment. A date correction won’t change any bank balance.'}</p>
       {error && <p role="alert" className="cal-out">{error}</p>}
       <div className="cal-actions">
