@@ -40,9 +40,9 @@ export const amountTone = (value: number, direction?: 'in'|'out'): FinanceTone =
 export function Fact({ label, children, id, tone }: { label: string; children: ReactNode; id?: string; tone?: FinanceTone }) {
  return <div className="cal-fact"><span>{label}</span><strong id={id} data-finance-tone={tone}>{children}</strong></div>;
 }
-export function Item({ label, sub, amount, tone, onClick }: {
- label: ReactNode; sub?: ReactNode; amount?: ReactNode; tone?: FinanceTone; onClick?: () => void;
+export function Item({ label, sub, amount, tone, onClick, forecastRisk }: {
+ label: ReactNode; sub?: ReactNode; amount?: ReactNode; tone?: FinanceTone; onClick?: () => void; forecastRisk?: 'shortfall'|'recovery';
 }) {
  const parts=<><span className="cal-item-copy"><b>{label}</b>{sub && <small>{sub}</small>}</span><strong className={tone?`cal-${tone}`:undefined} data-finance-tone={tone}>{amount}</strong>{onClick&&<ArrowRight size={14} aria-hidden="true"/>}</>;
- return onClick?<button type="button" className="cal-item" onClick={onClick}>{parts}</button>:<div className="cal-item cal-static">{parts}</div>;
+ return onClick?<button type="button" className="cal-item" data-forecast-risk={forecastRisk} onClick={onClick}>{parts}</button>:<div className="cal-item cal-static" data-forecast-risk={forecastRisk}>{parts}</div>;
 }

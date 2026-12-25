@@ -366,3 +366,18 @@
 
 .daily-first-shortfall{display:flex;align-items:center;flex-wrap:wrap;gap:5px;color:var(--cal-risk)}
 .daily-first-shortfall-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ef4444;flex:none;box-shadow:0 0 0 2px var(--surface),0 0 0 3px #ef4444;margin:0 4px}
+
+/* Cash-flow state, independent of whether this particular row is income or expense. */
+.daily-app [data-forecast-risk=shortfall]{--entry-risk-color:var(--cal-risk)}
+.daily-app [data-forecast-risk=recovery]{--entry-risk-color:var(--cal-in)}
+.daily-app .cal-timeline>li[data-forecast-risk]>.cal-item,.daily-app .cal-item[data-forecast-risk]{
+  background:color-mix(in srgb,var(--entry-risk-color) 8%,var(--cal-sheet));
+  box-shadow:inset 2px 0 0 color-mix(in srgb,var(--entry-risk-color) 45%,transparent);
+  border-bottom-color:color-mix(in srgb,var(--entry-risk-color) 16%,var(--cal-line));
+  padding-inline-start:8px;
+}
+.daily-app .cal-timeline>li[data-forecast-risk]:is(.selected,:hover)>.cal-item,.daily-app button.cal-item[data-forecast-risk]:hover{
+  background:color-mix(in srgb,var(--entry-risk-color) 13%,var(--cal-sheet));
+}
+.daily-app .cal-timeline>li[data-forecast-risk]>i{background:var(--entry-risk-color)}
+.daily-app [data-forecast-risk] .cal-forecast-risk-note{color:var(--entry-risk-color);font-weight:650}

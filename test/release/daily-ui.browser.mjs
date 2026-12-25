@@ -60,8 +60,10 @@ try {
    accountBalances:{cib:{name:'QA CIB',balance:1000}},
    cashEntries:[
     {id:'first',date:'2026-12-05',type:'expense',category:'QA First crossing',account:'cib',amount:1200},
-    {id:'deep',date:'2026-12-08',type:'expense',category:'QA Deepest crossing',account:'cib',amount:1800},
-    {id:'recovery',date:'2026-12-20',type:'income',category:'QA Recovery',account:'cib',amount:3000}
+    {id:'partial-recovery',date:'2026-12-06',type:'income',category:'QA Partial recovery',account:'cib',amount:100},
+    {id:'deep',date:'2026-12-08',type:'expense',category:'QA Deepest crossing',account:'cib',amount:1900},
+    {id:'recovery',date:'2026-12-20',type:'income',category:'QA Recovery',account:'cib',amount:3000},
+    {id:'normal',date:'2026-12-21',type:'expense',category:'QA Normal expense',account:'cib',amount:100}
    ],salaryPattern:[],installments:[],creditDues:{},creditSettlementOverrides:{}
   }});
   await go('dashboard');
@@ -80,10 +82,31 @@ try {
   assert.ok(await button('Open plan',p.locator('.daily-cash')).isVisible());
   assert.ok(await button('See accounts',p.locator('.daily-cash')).isVisible());
   assert.equal(await button('Open plan').count(),1);
+  const checkRisk=async scope=>{
+    const row=name=>scope.locator('li').filter({has:p.getByRole('button',{name:new RegExp('^QA '+name)})});
+    for(const name of ['First crossing','Partial recovery','Deepest crossing']){
+      assert.equal(await row(name).getAttribute('data-forecast-risk'),'shortfall');
+      assert.match(await row(name).textContent(),/Shortfall/);
+    }
+    assert.equal(await row('Recovery').getAttribute('data-forecast-risk'),'recovery');
+    assert.match(await row('Recovery').textContent(),/Recovery/);
+    assert.equal(await row('Normal expense').getAttribute('data-forecast-risk'),null);
+    const background=name=>row(name).locator('.cal-item').evaluate(e=>getComputedStyle(e).backgroundColor);
+    assert.notEqual(await background('First crossing'),await background('Recovery'));
+    assert.notEqual(await background('Normal expense'),await background('Recovery'));
+  };
+  await checkRisk(p.locator('#dashboard .cal-timeline'));
   await button('Open plan',p.locator('.daily-cash')).click();await p.locator('#cashflow').waitFor();
+  const ledger=p.locator('#cashflow .cal-ledger');await checkRisk(ledger);
+  await p.getByRole('searchbox',{name:'Search ledger'}).fill('QA Recovery');
+  assert.equal(await ledger.locator('li[data-forecast-risk=recovery]').count(),1,'Recovery remains green under filters');
+  await p.getByRole('searchbox',{name:'Search ledger'}).clear();
+  await go('deficits');
+  assert.equal(await p.locator('.cal-inspector .cal-item[data-forecast-risk=shortfall]').count(),3);
+  assert.equal(await p.locator('.cal-inspector .cal-item[data-forecast-risk=recovery]').count(),1);
   await t.close();
  }
- console.log('First crossing and deepest negative remain distinct; red dot and Open plan verified in entry/monthly views, mobile/desktop.');
+ console.log('First crossing and deepest negative remain distinct; red dot, shortfall/recovery highlighting and Open plan verified in entry/monthly views, mobile/desktop.');
  const metrics=['#fLineSafeToSpend','#actualCashToday','#totalNetWorth','#fLineLowestPoint','#fLineEndCash','#fLineStartCash','#fLineEntryCount','#cibCreditDue','#hsbcCreditDue'];
  const headline=async p=>{const out=[];for(const m of metrics)out.push((await p.locator(m).textContent()).replace(/\s*EGP\s*$/,'').trim());return out;};
  const before=await setup(1440,baselineDist);

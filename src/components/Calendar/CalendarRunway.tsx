@@ -35,7 +35,21 @@ export function useCalendarMoney(months = 12) {
  const finalMonth=DateUtils.addMonths(current,months-1);
  const [year,month]=DateUtils.parseYearMonth(finalMonth);
  const horizonEnd=DateUtils.formatDate(year,month,DateUtils.getLastDayOfMonth(year,month));
- return {...model,horizonEnd,rows,cashRows,low,funding,cardGroups,today,storageTotal:computeTotalStorageValue(storageAssets,rates),balanceAfter:calculateForecastRunningBalances(cashRows,model.totalCash)};
+ const balanceAfter=useMemo(()=>calculateForecastRunningBalances(cashRows,model.totalCash),[cashRows,model.totalCash]);
+ const forecastRisk=useMemo(()=>{
+  const risk=new Map<string,'shortfall'|'recovery'>();
+  let before=Math.round(model.totalCash*100)/100;
+  for(const entry of cashRows){
+   const after=balanceAfter.get(entry.id)??before;
+   if(entry.amount>0){
+    if(after<0)risk.set(entry.id,'shortfall');
+    else if(before<0)risk.set(entry.id,'recovery');
+   }
+   before=after;
+  }
+  return risk;
+ },[cashRows,balanceAfter,model.totalCash]);
+ return {...model,horizonEnd,rows,cashRows,low,funding,cardGroups,today,storageTotal:computeTotalStorageValue(storageAssets,rates),balanceAfter,forecastRisk};
 }
 export type CalendarMoney = ReturnType<typeof useCalendarMoney>;
 
@@ -128,7 +142,7 @@ export function CalendarRunway({model,months,setMonths,onEntry,onAdd,onCards,onT
    <Sheet kicker="UPCOMING" title="Upcoming schedule" actions={<Action icon={Plus} onClick={onAdd}>New entry</Action>}>
      {!model.rows.length&&<><Empty>No active entries in this horizon. Add an income, expense or installment to get a projection.</Empty>
      {model.totalCash===0&&<Action onClick={onImport}>Import a backup</Action>}</>}
-     <ol className="cal-timeline">{model.rows.slice(0,limit).map(e=><li key={e.id}><time dateTime={e.date}>{shortDate(e.date)}</time><i className={e.type==='income'?'credit':e.isCreditSettlement?'statement':''}/><Item label={e.category} sub={isCreditCardExpense(e)?'Card swipe · excluded from cash until settlement':e.account} amount={`${e.type==='income'?'+':'−'}${money(e.amount)}`} tone={e.type==='income'?'in':'out'} onClick={()=>inspect(e)}/></li>)}</ol>
+     <ol className="cal-timeline">{model.rows.slice(0,limit).map(e=><li key={e.id} data-forecast-risk={model.forecastRisk.get(e.id)}><time dateTime={e.date}>{shortDate(e.date)}</time><i className={e.type==='income'?'credit':e.isCreditSettlement?'statement':''}/><Item label={e.category} sub={<>{isCreditCardExpense(e)?'Card swipe · excluded from cash until settlement':e.account}{model.forecastRisk.has(e.id)&&<span className="cal-forecast-risk-note"> · {model.forecastRisk.get(e.id)==='recovery'?'Recovery':'Shortfall'}</span>}</>} amount={`${e.type==='income'?'+':'−'}${money(e.amount)}`} tone={e.type==='income'?'in':'out'} onClick={()=>inspect(e)}/></li>)}</ol>
      {model.rows.length>limit&&<Action onClick={()=>setLimit(v=>v+24)}>Show more dates</Action>}
    </Sheet>
    <CalendarHealth model={model} onCategory={onCategory} onAccounts={onAccounts} onAssets={onAssets}/>
